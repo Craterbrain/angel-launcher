@@ -214,6 +214,9 @@ class IconExtractor {
         val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
         val pm = context.packageManager
+        // What the caller gets. baseBitmap may be that very bitmap (when the layers cannot be drawn), so the
+        // cleanup below must never recycle it.
+        var result: Bitmap? = null
         try {
             val packRes = pm.getResourcesForApplication(iconPackPackage)
 
@@ -266,23 +269,21 @@ class IconExtractor {
                 }
             }
 
+            val masked = vibes.launcher.angel.util.IconShapeHelper.applyShapeMask(finalBitmap, iconShape)
+            if (masked != finalBitmap) {
+                finalBitmap.recycle()
+            }
+            result = masked
         } catch (e: Exception) {
             android.util.Log.e("IconExtractor", "Failed to rasterize custom layers", e)
-            val masked = vibes.launcher.angel.util.IconShapeHelper.applyShapeMask(baseBitmap, iconShape)
-            if (masked != baseBitmap) {
-                baseBitmap.recycle()
-            }
+            // The icon pack is gone or unreadable (e.g. uninstalled while still selected): plain icon, shaped
+            result = vibes.launcher.angel.util.IconShapeHelper.applyShapeMask(baseBitmap, iconShape)
             finalBitmap.recycle()
-            return masked
         } finally {
-            baseBitmap.recycle()
+            if (baseBitmap !== result) baseBitmap.recycle()
         }
 
-        val masked = vibes.launcher.angel.util.IconShapeHelper.applyShapeMask(finalBitmap, iconShape)
-        if (masked != finalBitmap) {
-            finalBitmap.recycle()
-        }
-        return masked
+        return result
     }
 
     private fun loadBitmapFromPack(res: android.content.res.Resources, drawableName: String, packPackage: String): Bitmap? {
