@@ -1129,32 +1129,29 @@ class MainActivity : FragmentActivity() {
         }
         
         dateText.setOnClickListener {
+            // Resolved on every tap, so an uninstalled calendar app is never a stale target: today's date in whichever
+            // app shows dates, else the phone's calendar app (by category), else a known calendar package.
             val builder = android.net.Uri.parse("content://com.android.calendar/time/").buildUpon()
             android.content.ContentUris.appendId(builder, System.currentTimeMillis())
-            val intent = Intent(Intent.ACTION_VIEW).setData(builder.build())
-            var launched = false
-            if (intent.resolveActivity(packageManager) != null) {
-                try {
-                    startActivity(intent)
-                    launched = true
-                } catch (e: Exception) {}
-            }
-            if (!launched) {
-                val calendarPackages = listOf(
+            val candidates = buildList {
+                add(Intent(Intent.ACTION_VIEW).setData(builder.build()))
+                add(Intent.makeMainSelectorActivity(Intent.ACTION_MAIN, Intent.CATEGORY_APP_CALENDAR))
+                listOf(
+                    "app.plait.calendar",
                     "com.google.android.calendar",
                     "com.android.calendar",
+                    "org.fossify.calendar",
+                    "ws.xsoh.etar",
                     "com.sec.android.app.calendar",
                     "com.transsion.calendar"
-                )
-                for (pkg in calendarPackages) {
-                    val launchIntent = packageManager.getLaunchIntentForPackage(pkg)
-                    if (launchIntent != null) {
-                        try {
-                            startActivity(launchIntent)
-                            break
-                        } catch (e: Exception) {}
-                    }
-                }
+                ).forEach { pkg -> packageManager.getLaunchIntentForPackage(pkg)?.let { add(it) } }
+            }
+            for (intent in candidates) {
+                if (intent.resolveActivity(packageManager) == null) continue
+                try {
+                    startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    break
+                } catch (e: Exception) {}
             }
         }
 
