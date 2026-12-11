@@ -527,6 +527,10 @@ class MainActivity : FragmentActivity() {
         updateCachedDateFormat()
         updateClockAndDate()
         refreshWeather(force = false)
+        // Icons drawn in the system's colours change with dark mode and the wallpaper: they get keys of their own
+        val palette = IconCacheManager.paletteOf(this)
+        val paletteChanged = IconCacheManager.systemPalette.isNotEmpty() && palette != IconCacheManager.systemPalette
+        IconCacheManager.systemPalette = palette
         loadApps()
         
         lifecycleScope.launch {
@@ -535,7 +539,7 @@ class MainActivity : FragmentActivity() {
                                appListAdapter.cachedIconScale != settingsManager.iconScale ||
                                appListAdapter.cachedTextScale != settingsManager.textScale
             // Keys already include pack and shape; this only reclaims space after either changes.
-            iconCacheManager.clearIfSignatureChanged("${settingsManager.iconPackPackage}|${settingsManager.iconShape}")
+            iconCacheManager.clearIfSignatureChanged("${settingsManager.iconPackPackage}|${settingsManager.iconShape}|$palette")
 
             // Refresh cached settings values (scale, colors, shape) in adapters
             val settingsChanged = appListAdapter.refreshSettings() or recentAppListAdapter.refreshSettings()
@@ -552,7 +556,7 @@ class MainActivity : FragmentActivity() {
                 recentAppsRecyclerView.recycledViewPool.clear()
                 recentAppsRecyclerView.adapter = recentAppListAdapter
                 recentAppListAdapter.notifyDataSetChanged()
-            } else if (settingsChanged) {
+            } else if (settingsChanged || paletteChanged) {
                 // Rebind so new shapes and colors apply; skipped when nothing changed to avoid flicker
                 appListAdapter.notifyDataSetChanged()
                 recentAppListAdapter.notifyDataSetChanged()

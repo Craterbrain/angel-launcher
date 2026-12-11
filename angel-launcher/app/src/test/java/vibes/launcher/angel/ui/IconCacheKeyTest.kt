@@ -47,4 +47,13 @@ class IconCacheKeyTest {
             IconCacheManager.appIconKey(custom, "com.pack", 1, 96)
         )
     }
+
+    @Test
+    fun anotherPaletteGetsNewKey() {
+        // Dark mode or new wallpaper colours: icons drawn in the system palette must be drawn again
+        assertNotEquals(
+            IconCacheManager.appIconKey(app(), null, 0, 96, palette = "32|d6e3ff,f4789|1"),
+            IconCacheManager.appIconKey(app(), null, 0, 96, palette = "16|d6e3ff,f4789|1")
+        )
+    }
 }

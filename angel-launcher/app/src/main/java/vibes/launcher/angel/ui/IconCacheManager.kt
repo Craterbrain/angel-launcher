@@ -30,14 +30,31 @@ class IconCacheManager(context: Context) {
         private const val MAX_LOAD_ATTEMPTS = 3
         private const val SIGNATURE_FILE = "signature"
 
+        /**
+         * What app icons drawn in the system's colours depend on: dark mode, the wallpaper's accent colours (Android 12
+         * and later) and the system build (an update can change an app's icon without updating the app). Set by
+         * [MainActivity] before icons load; part of every app icon's key.
+         */
+        @Volatile var systemPalette: String = ""
+
+        fun paletteOf(context: Context): String {
+            val res = context.resources
+            val night = res.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK
+            val accent = if (android.os.Build.VERSION.SDK_INT >= 31) {
+                Integer.toHexString(res.getColor(android.R.color.system_accent1_100, null)) + "," +
+                    Integer.toHexString(res.getColor(android.R.color.system_accent1_700, null))
+            } else ""
+            return "$night|$accent|${android.os.Build.FINGERPRINT.hashCode()}"
+        }
+
         /** Cache key for an app's icon. Includes the app's last update time so updated apps never show a stale icon. */
-        fun appIconKey(app: AppModel, iconPackPackage: String?, iconShape: Int, sizePx: Int): String {
+        fun appIconKey(app: AppModel, iconPackPackage: String?, iconShape: Int, sizePx: Int, palette: String = systemPalette): String {
             val source = when {
                 app.customIconDrawable != null -> "custom_${app.customIconPack}_${app.customIconDrawable}"
                 app.useDefaultIcon -> "default"
                 else -> iconPackPackage ?: "default"
             }
-            return "${app.packageName}|v${app.lastUpdateTime}|$source|shape$iconShape|size$sizePx"
+            return "${app.packageName}|v${app.lastUpdateTime}|$source|shape$iconShape|size$sizePx|p$palette"
         }
 
         fun builtinIconKey(name: String, iconShape: Int, sizePx: Int): String =
