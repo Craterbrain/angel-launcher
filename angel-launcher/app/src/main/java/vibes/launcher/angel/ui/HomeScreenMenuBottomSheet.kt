@@ -8,38 +8,33 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Widgets
-import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import vibes.launcher.angel.theme.AngelLauncherTheme
+import app.plait.design.PlaitIcon
+import app.plait.design.PlaitLabelTile
+import app.plait.design.PlaitSheetSurface
+import app.plait.design.SettingsGroup
+import app.plait.design.SettingsRow
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
+import vibes.launcher.angel.SettingsPage
+import vibes.launcher.angel.theme.AngelLauncherTheme
 
 class HomeScreenMenuBottomSheet(
     private val onEditHomeScreen: () -> Unit,
     private val onEditWidget: () -> Unit,
     private val onEditLayout: () -> Unit,
-    private val onOpenSettings: () -> Unit,
+    private val onOpenSettings: (SettingsPage) -> Unit,
     private val onChangeWallpaper: () -> Unit
 ) : BottomSheetDialogFragment() {
 
@@ -88,9 +83,9 @@ class HomeScreenMenuBottomSheet(
                             dismiss()
                             onEditLayout()
                         },
-                        onSettings = {
+                        onSettings = { page ->
                             dismiss()
-                            onOpenSettings()
+                            onOpenSettings(page)
                         },
                         onWallpaper = {
                             dismiss()
@@ -103,153 +98,27 @@ class HomeScreenMenuBottomSheet(
     }
 }
 
+/** What you change right here as tiles, and the settings behind the home screen as rows. */
 @Composable
 private fun HomeScreenMenuContent(
     onEdit: () -> Unit,
     onEditWidget: () -> Unit,
     onEditLayout: () -> Unit,
-    onSettings: () -> Unit,
+    onSettings: (SettingsPage) -> Unit,
     onWallpaper: () -> Unit
 ) {
-    Surface(
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        color = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp),
-        tonalElevation = 6.dp,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 16.dp)
-        ) {
-            // Drag handle pill
-            Box(
-                modifier = Modifier
-                    .width(36.dp)
-                    .height(4.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
-                    .align(Alignment.CenterHorizontally)
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-
-            Text(
-                text = "Home Screen",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Card(
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(vertical = 4.dp)) {
-                    HomeScreenMenuItem(
-                        icon = Icons.Rounded.Edit,
-                        title = "Edit Home Screen",
-                        subtitle = "Reorder favorite apps with drag handles",
-                        onClick = onEdit
-                    )
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
-                        thickness = 0.5.dp,
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
-                    HomeScreenMenuItem(
-                        icon = Icons.Rounded.Widgets,
-                        title = "Edit Widget",
-                        subtitle = "Add, remove, position & resize widgets",
-                        onClick = onEditWidget
-                    )
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
-                        thickness = 0.5.dp,
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
-                    HomeScreenMenuItem(
-                        icon = Icons.Rounded.Tune,
-                        title = "Edit Layout Spacing",
-                        subtitle = "Adjust top and bottom widget padding",
-                        onClick = onEditLayout
-                    )
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
-                        thickness = 0.5.dp,
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
-                    HomeScreenMenuItem(
-                        icon = Icons.Rounded.Settings,
-                        title = "Launcher Settings",
-                        subtitle = "Colors, shapes, gestures & appearance",
-                        onClick = onSettings
-                    )
-                    HorizontalDivider(
-                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f),
-                        thickness = 0.5.dp,
-                        modifier = Modifier.padding(horizontal = 16.dp)
-                    )
-                    HomeScreenMenuItem(
-                        icon = Icons.Rounded.Image,
-                        title = "Change Wallpaper",
-                        subtitle = "System wallpaper picker",
-                        onClick = onWallpaper
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
+    PlaitSheetSurface("Home screen") {
+        Row(Modifier.fillMaxWidth()) {
+            PlaitLabelTile("Arrange", PlaitIcon.Swap, onEdit, Modifier.weight(1f), width = 56.dp, height = 48.dp)
+            PlaitLabelTile("Widgets", PlaitIcon.Widgets, onEditWidget, Modifier.weight(1f), width = 56.dp, height = 48.dp)
+            PlaitLabelTile("Spacing", PlaitIcon.Straighten, onEditLayout, Modifier.weight(1f), width = 56.dp, height = 48.dp)
+            PlaitLabelTile("Wallpaper", PlaitIcon.Image, onWallpaper, Modifier.weight(1f), width = 56.dp, height = 48.dp)
         }
-    }
-}
-
-@Composable
-private fun HomeScreenMenuItem(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            modifier = Modifier
-                .size(40.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = title,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(22.dp)
-            )
-        }
-
-        Spacer(modifier = Modifier.width(16.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+        SettingsGroup(sidePadding = 0.dp) {
+            row { SettingsRow("Clock and date", icon = PlaitIcon.Clock, onClick = { onSettings(SettingsPage.Clock) }) }
+            row { SettingsRow("Weather", icon = PlaitIcon.PartlyCloudy, onClick = { onSettings(SettingsPage.Weather) }) }
+            row { SettingsRow("Colors", icon = PlaitIcon.Palette, onClick = { onSettings(SettingsPage.Colors) }) }
+            row { SettingsRow("All settings", icon = PlaitIcon.Settings, onClick = { onSettings(SettingsPage.Main) }) }
         }
     }
 }

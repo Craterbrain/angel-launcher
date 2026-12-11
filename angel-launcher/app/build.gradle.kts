@@ -17,8 +17,8 @@ android {
         applicationId = "vibes.launcher.angel"
         minSdk = 24
         targetSdk = 35
-        versionCode = 11
-        versionName = "1.3.7"
+        versionCode = 12
+        versionName = "1.4.0"
     }
 
     signingConfigs {
@@ -61,6 +61,7 @@ android {
 
 
 dependencies {
+  implementation(project(":plait-design"))
   val composeBom = platform(libs.androidx.compose.bom)
   implementation(composeBom)
   androidTestImplementation(composeBom)
@@ -78,7 +79,6 @@ dependencies {
   implementation(libs.androidx.compose.ui)
   implementation(libs.androidx.compose.ui.tooling.preview)
   implementation(libs.androidx.compose.material3)
-  implementation(libs.androidx.compose.material.icons.extended)
   // Tooling
   debugImplementation(libs.androidx.compose.ui.tooling)
   // Instrumented tests

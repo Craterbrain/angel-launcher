@@ -1,7 +1,6 @@
 package vibes.launcher.angel.ui
 
 import android.app.Dialog
-import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.ColorDrawable
@@ -12,10 +11,9 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -25,11 +23,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Check
-import androidx.compose.material.icons.rounded.Clear
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -44,16 +37,20 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.content.ContextCompat
-import vibes.launcher.angel.R
-import vibes.launcher.angel.data.AppModel
-import vibes.launcher.angel.data.SettingsManager
-import vibes.launcher.angel.theme.AngelLauncherTheme
+import app.plait.design.PlaitFilterChip
+import app.plait.design.PlaitIcon
+import app.plait.design.PlaitIconButton
+import app.plait.design.PlaitSearchField
+import app.plait.design.PlaitSpinner
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import vibes.launcher.angel.R
+import vibes.launcher.angel.data.AppModel
+import vibes.launcher.angel.data.SettingsManager
+import vibes.launcher.angel.theme.AngelLauncherTheme
 
 data class TopBarIconItem(
     val title: String,
@@ -150,7 +147,7 @@ class IconPickerBottomSheet(
                     else -> systemDark
                 }
 
-                AngelLauncherTheme(darkTheme = isDark, dynamicColor = true) {
+                AngelLauncherTheme(darkTheme = isDark) {
                     IconPickerSheetContent(
                         app = app,
                         iconExtractor = iconExtractor,
@@ -289,7 +286,7 @@ private fun IconPickerSheetContent(
                     )
                 }
 
-                if (currentCategory == "Current App") {
+                if (currentCategory == "Current App" || (currentCategory == "All" && iconPackPackage == null)) {
                     IconPickerBottomSheet.CATEGORY_BUILTIN_MAP.values.forEach { (catTitle, resId) ->
                         val resEntryName = context.resources.getResourceEntryName(resId)
                         list.add(
@@ -337,146 +334,32 @@ private fun IconPickerSheetContent(
     }
 
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .fillMaxHeight(),
+        modifier = Modifier.fillMaxSize(),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer
+        color = MaterialTheme.colorScheme.surfaceContainerHigh
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .navigationBarsPadding()
-                .padding(top = 12.dp)
+            modifier = Modifier.fillMaxSize().navigationBarsPadding().imePadding().padding(top = 12.dp)
         ) {
-            // Drag Handle
             Box(
-                modifier = Modifier
-                    .align(Alignment.CenterHorizontally)
-                    .width(36.dp)
-                    .height(4.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.outlineVariant)
+                Modifier.align(Alignment.CenterHorizontally).size(36.dp, 4.dp)
+                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f), CircleShape)
             )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Header Row
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                verticalAlignment = Alignment.CenterVertically
+                Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest)
-                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (currentPreviewBitmap != null) {
-                        Image(
-                            bitmap = currentPreviewBitmap!!.asImageBitmap(),
-                            contentDescription = app.displayLabel,
-                            modifier = Modifier.size(38.dp)
-                        )
-                    } else {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(20.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.width(14.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Edit Icon",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Text(
-                        text = app.displayLabel,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .size(36.dp)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Close,
-                        contentDescription = "Close",
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Search Bar
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                placeholder = { Text("Search icons in category...") },
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Rounded.Search,
-                        contentDescription = "Search",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { searchQuery = "" }) {
-                            Icon(
-                                imageVector = Icons.Rounded.Clear,
-                                contentDescription = "Clear",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant
+                Box(Modifier.size(40.dp)) { currentPreviewBitmap?.let { Image(it.asImageBitmap(), null, Modifier.size(40.dp)) } }
+                Text(
+                    "Icon for ${app.displayLabel}", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
-            )
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            // Quick Options Row
-            Text(
-                text = "QUICK OPTIONS",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
-            )
-
+                PlaitIconButton(PlaitIcon.Close, "Close", onDismiss)
+            }
             LazyRow(
                 modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 items(topBarItems) { item ->
                     TopBarQuickItemCard(
@@ -497,47 +380,6 @@ private fun IconPickerSheetContent(
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Categories Chips
-            Text(
-                text = "CATEGORIES",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp)
-            )
-
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 20.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                itemsIndexed(categories) { index, category ->
-                    val isSelected = index == selectedCategoryIndex
-                    FilterChip(
-                        selected = isSelected,
-                        onClick = { selectedCategoryIndex = index },
-                        label = { Text(category, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium) },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant
-                        ),
-                        border = FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = isSelected,
-                            borderColor = MaterialTheme.colorScheme.outlineVariant,
-                            selectedBorderColor = MaterialTheme.colorScheme.primary
-                        )
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
             // Icon Grid
             Box(
                 modifier = Modifier
@@ -547,7 +389,7 @@ private fun IconPickerSheetContent(
             ) {
                 if (isLoadingGrid) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                        PlaitSpinner()
                     }
                 } else if (filteredGridItems.isEmpty()) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -583,6 +425,16 @@ private fun IconPickerSheetContent(
                     }
                 }
             }
+            // Which icons, and a search, at the bottom where the thumb is
+            LazyRow(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp)
+            ) {
+                itemsIndexed(categories) { index, category ->
+                    PlaitFilterChip(category, index == selectedCategoryIndex, { selectedCategoryIndex = index })
+                }
+            }
+            PlaitSearchField(searchQuery, { searchQuery = it }, "Search icons", Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
         }
     }
 }
@@ -634,9 +486,8 @@ private fun TopBarQuickItemCard(
 
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        color = if (item.isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-        border = if (item.isSelected) androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = MaterialTheme.shapes.large,
+        color = if (item.isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.width(90.dp).height(82.dp)
     ) {
         Column(
@@ -655,11 +506,7 @@ private fun TopBarQuickItemCard(
                         modifier = Modifier.size(34.dp)
                     )
                 } else {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    PlaitSpinner(size = 16.dp)
                 }
             }
             Spacer(modifier = Modifier.height(4.dp))
@@ -705,8 +552,8 @@ private fun GridIconCard(
 
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier
             .fillMaxWidth()
             .aspectRatio(0.9f)
@@ -739,11 +586,7 @@ private fun GridIconCard(
                         modifier = Modifier.size(36.dp)
                     )
                 } else {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(16.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.primary
-                    )
+                    PlaitSpinner(size = 16.dp)
                 }
             }
 
