@@ -21,9 +21,9 @@
 | :---: | :---: | :---: |
 | <img src="screenshots/home_screen.png" width="240" alt="Home Screen" /> | <img src="screenshots/edit_home_screen.png" width="240" alt="Edit Home Screen" /> | <img src="screenshots/app_options.png" width="240" alt="App Options" /> |
 
-| Layout Spacing Controls | Settings Dashboard |
+| Home Screen Menu | Settings |
 | :---: | :---: |
-| <img src="screenshots/edit_layout_spacing.png" width="240" alt="Layout Spacing" /> | <img src="screenshots/settings_dashboard.png" width="240" alt="Settings Dashboard" /> |
+| <img src="screenshots/home_menu.png" width="240" alt="Home Screen Menu" /> | <img src="screenshots/settings_dashboard.png" width="240" alt="Settings" /> |
 
 ---
 
