@@ -42,12 +42,15 @@ class ScrubberView @JvmOverloads constructor(
             vibes.launcher.angel.contrast.ContrastField.Shade.DARK -> side(true)
             vibes.launcher.angel.contrast.ContrastField.Shade.LIGHT -> side(false)
             vibes.launcher.angel.contrast.ContrastField.Shade.BOTH -> {
-                canvas.save(); canvas.translate(-where[0].toFloat(), -where[1].toFloat()); canvas.clipPath(map.darkPath)
+                // Light up to a little past the edge, dark from a little before it, fading in over the light
+                canvas.save(); canvas.translate(-where[0].toFloat(), -where[1].toFloat()); canvas.clipPath(map.darkWide)
                 canvas.translate(where[0].toFloat(), where[1].toFloat()); side(true); canvas.restore()
                 canvas.save(); canvas.translate(-where[0].toFloat(), -where[1].toFloat())
-                if (android.os.Build.VERSION.SDK_INT >= 26) canvas.clipOutPath(map.darkPath)
-                else @Suppress("DEPRECATION") canvas.clipPath(map.darkPath, android.graphics.Region.Op.DIFFERENCE)
-                canvas.translate(where[0].toFloat(), where[1].toFloat()); side(false); canvas.restore()
+                if (android.os.Build.VERSION.SDK_INT >= 26) canvas.clipOutPath(map.darkNarrow)
+                else @Suppress("DEPRECATION") canvas.clipPath(map.darkNarrow, android.graphics.Region.Op.DIFFERENCE)
+                canvas.translate(where[0].toFloat(), where[1].toFloat())
+                p.shader = map.fadeShader(where[0].toFloat(), where[1].toFloat())
+                side(false); p.shader = null; canvas.restore()
             }
         }
         p.color = keepColor

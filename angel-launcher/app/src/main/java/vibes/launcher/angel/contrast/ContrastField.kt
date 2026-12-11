@@ -1,23 +1,32 @@
 package vibes.launcher.angel.contrast
 
-import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.sqrt
 
 /**
- * Where on the screen text should be light, and where dark: the wallpaper's brightness sampled on a grid, and the
- * outline of its dark parts. Plain Kotlin (no Android), so it can be tested on its own.
+ * Which colour text over the wallpaper should have, and where it should split. Plain Kotlin (no Android), tested on
+ * its own. The wallpaper, as the screen shows it, is sampled on a grid of cells ([fromSamples]); per cell:
  *
- * [darkness] is, for each grid point row after row, how much of the wallpaper around it is dark (0 = none, 1 = all):
- * each pixel counts as dark or light by itself ([isDark]), and a cell's share of dark pixels is its darkness. The
- * outline runs where half is dark, which is where the wallpaper's own edge is; averaging brightness instead would
- * move the outline into the dark side (the threshold is far from mid grey). Point (x, y) stands for the screen point
+ * - [darkness]: the share of its pixels that are dark (each pixel decides for itself against [THRESHOLD]). The
+ *   outline where text splits runs where half is dark, which is where the wallpaper's own edge is.
+ * - [kind]: what the wallpaper does there, from the structure tensor of its brightness: [FLAT] (little change, or a
+ *   soft gradient), [EDGE] (strong change in one direction, with calm on either side: a ridge against the sky) or
+ *   [TEXTURE] (strong change in every direction, or edges packed together: leaves, twigs, ripples).
+ * - [lo] and [hi]: its darkest and brightest tenth (luminance), for the worst case text has to read against.
+ *
+ * Text is split, light on the dark side and dark on the light side, only where it crosses an [EDGE] with a real
+ * step in brightness. Everywhere else a piece of text gets one colour: whichever of light and dark has the better
+ * worst-case contrast (APCA) against what is under it, as Android's own clock does over the wallpaper; and where
+ * neither is good, a stronger halo ([weak]). Point (x, y) of the grid stands for the screen point
  * ((x + 0.5) * cell, (y + 0.5) * cell).
  */
-class ContrastField(val columns: Int, val rows: Int, val cell: Float, val darkness: FloatArray) {
+class ContrastField(
+    val columns: Int, val rows: Int, val cell: Float,
+    val darkness: FloatArray, val kind: ByteArray, val lo: FloatArray, val hi: FloatArray,
+) {
     enum class Shade { DARK, LIGHT, BOTH }
 
-    /** Smoothed a little, so speckles in a photo do not each get an outline. */
+    /** Smoothed a little, so single cells do not each get an outline. */
     private val field = blur(darkness)
 
     /** Dark points: text there is light. */
@@ -25,21 +34,60 @@ class ContrastField(val columns: Int, val rows: Int, val cell: Float, val darkne
 
     /**
      * Closed outlines round the dark parts, in screen pixels: each is x0, y0, x1, y1, ... Fill them even-odd. Parts
-     * smaller than a few grid cells are left out: text never sits on them long enough to be worth a second colour.
+     * smaller than a few grid cells are left out.
      */
-    val outlines: List<FloatArray> = trace().filter { abs(area(it)) >= MIN_AREA_CELLS * cell * cell }
+    val outlines: List<FloatArray> = outlinesAt(HALF)
 
-    /** Whether text in this screen rectangle is all on dark, all on light, or crosses an outline. */
+    /** The same outline a little larger and a little smaller: the band between them is where light fades into dark. */
+    val outlinesWide: List<FloatArray> = outlinesAt(HALF - FADE_LEVEL)
+    val outlinesNarrow: List<FloatArray> = outlinesAt(HALF + FADE_LEVEL)
+
+    private fun outlinesAt(level: Float) = trace(level).filter { abs(area(it)) >= MIN_AREA_CELLS * cell * cell }
+
+    private fun range(left: Float, top: Float, right: Float, bottom: Float, margin: Float): IntArray = intArrayOf(
+        ((left / cell) - margin).toInt().coerceIn(0, columns - 1), ((top / cell) - margin).toInt().coerceIn(0, rows - 1),
+        (((right - 1) / cell) + margin).toInt().coerceIn(0, columns - 1), (((bottom - 1) / cell) + margin).toInt().coerceIn(0, rows - 1),
+    )
+
+    /** What text in this screen rectangle should be: light ([Shade.DARK] behind it), dark, or split ([Shade.BOTH]). */
     fun shadeOf(left: Float, top: Float, right: Float, bottom: Float): Shade {
-        // One grid cell of margin: the outline runs between grid points, so a rectangle near one may still touch it
-        val x0 = ((left / cell) - 1.5f).toInt().coerceIn(0, columns - 1)
-        val x1 = ((right / cell) + 0.5f).toInt().coerceIn(0, columns - 1)
-        val y0 = ((top / cell) - 1.5f).toInt().coerceIn(0, rows - 1)
-        val y1 = ((bottom / cell) + 0.5f).toInt().coerceIn(0, rows - 1)
-        val first = dark[y0 * columns + x0]
-        for (y in y0..y1) for (x in x0..x1) if (dark[y * columns + x] != first) return Shade.BOTH
-        // Small parts have no outline (see [outlines]): with none at all, nothing on screen is dark enough to matter
-        return if (!first || outlines.isEmpty()) Shade.LIGHT else Shade.DARK
+        // Split? Only across an edge (one cell of margin: the outline runs between grid points), with a real step
+        val (mx0, my0, mx1, my1) = range(left, top, right, bottom, 1f)
+        var mixed = false
+        var edge = false
+        var darkSum = 0f; var darkN = 0; var lightSum = 0f; var lightN = 0
+        val first = dark[my0 * columns + mx0]
+        for (y in my0..my1) for (x in mx0..mx1) {
+            val i = y * columns + x
+            if (dark[i] != first) mixed = true
+            if (kind[i] == EDGE) edge = true
+            val mid = (lo[i] + hi[i]) / 2
+            if (dark[i]) { darkSum += mid; darkN++ } else { lightSum += mid; lightN++ }
+        }
+        if (mixed && edge && outlines.isNotEmpty() && darkN > 0 && lightN > 0 &&
+            (lightSum / lightN + 0.05f) / (darkSum / darkN + 0.05f) >= MIN_STEP) return Shade.BOTH
+        return if (lightTextContrast(left, top, right, bottom) >= darkTextContrast(left, top, right, bottom)) Shade.DARK else Shade.LIGHT
+    }
+
+    /** Whether neither colour reads well here (APCA under [GOOD_LC]): the text then gets a stronger halo. */
+    fun weak(left: Float, top: Float, right: Float, bottom: Float): Boolean =
+        maxOf(lightTextContrast(left, top, right, bottom), darkTextContrast(left, top, right, bottom)) < GOOD_LC
+
+    /** APCA contrast of light text against the brightest tenth of what is under the rectangle (its worst case). */
+    fun lightTextContrast(left: Float, top: Float, right: Float, bottom: Float): Float =
+        kotlin.math.abs(apca(LIGHT_TEXT, quantile(hi, left, top, right, bottom, 0.9f)))
+
+    /** APCA contrast of dark text against the darkest tenth under the rectangle. */
+    fun darkTextContrast(left: Float, top: Float, right: Float, bottom: Float): Float =
+        kotlin.math.abs(apca(DARK_TEXT, quantile(lo, left, top, right, bottom, 0.1f)))
+
+    private fun quantile(v: FloatArray, left: Float, top: Float, right: Float, bottom: Float, q: Float): Float {
+        val (x0, y0, x1, y1) = range(left, top, right, bottom, 0f)
+        val values = FloatArray((x1 - x0 + 1) * (y1 - y0 + 1))
+        var k = 0
+        for (y in y0..y1) for (x in x0..x1) values[k++] = v[y * columns + x]
+        values.sort()
+        return values[((values.size - 1) * q).toInt()]
     }
 
     private fun blur(v: FloatArray): FloatArray = FloatArray(v.size) { i ->
@@ -56,7 +104,7 @@ class ContrastField(val columns: Int, val rows: Int, val cell: Float, val darkne
     }
 
     /** Marching squares over the grid, with a light (not dark) border round it so every outline closes. */
-    private fun trace(): List<FloatArray> {
+    private fun trace(level: Float): List<FloatArray> {
         val w = columns + 2
         val h = rows + 2
         fun value(x: Int, y: Int) = if (x < 1 || y < 1 || x > columns || y > rows) 0f else field[(y - 1) * columns + (x - 1)]
@@ -69,7 +117,7 @@ class ContrastField(val columns: Int, val rows: Int, val cell: Float, val darkne
             val y = base / w
             val a = value(x, y)
             val b = if (vertical) value(x, y + 1) else value(x + 1, y)
-            val t = if (a == b) 0.5f else ((HALF - a) / (b - a)).coerceIn(0f, 1f)
+            val t = if (a == b) 0.5f else ((level - a) / (b - a)).coerceIn(0f, 1f)
             val gx = if (vertical) x.toFloat() else x + t
             val gy = if (vertical) y + t else y.toFloat()
             return ((gx - 1 + 0.5f) * cell) to ((gy - 1 + 0.5f) * cell)
@@ -82,10 +130,10 @@ class ContrastField(val columns: Int, val rows: Int, val cell: Float, val darkne
             }
         }
         for (y in 0 until h - 1) for (x in 0 until w - 1) {
-            val tl = value(x, y) >= HALF
-            val tr = value(x + 1, y) >= HALF
-            val br = value(x + 1, y + 1) >= HALF
-            val bl = value(x, y + 1) >= HALF
+            val tl = value(x, y) >= level
+            val tr = value(x + 1, y) >= level
+            val br = value(x + 1, y + 1) >= level
+            val bl = value(x, y + 1) >= level
             val top = edgeKey(x, y, false)
             val bottom = edgeKey(x, y + 1, false)
             val left = edgeKey(x, y, true)
@@ -100,7 +148,7 @@ class ContrastField(val columns: Int, val rows: Int, val cell: Float, val darkne
                 2 -> link(crossings[0], crossings[1])
                 4 -> {
                     // A saddle: the average in the middle says whether the two dark corners join
-                    val centreDark = (value(x, y) + value(x + 1, y) + value(x + 1, y + 1) + value(x, y + 1)) / 4 >= HALF
+                    val centreDark = (value(x, y) + value(x + 1, y) + value(x + 1, y + 1) + value(x, y + 1)) / 4 >= level
                     if (centreDark == tl) { link(top, right); link(bottom, left) } else { link(top, left); link(bottom, right) }
                 }
             }
@@ -128,13 +176,86 @@ class ContrastField(val columns: Int, val rows: Int, val cell: Float, val darkne
     }
 
     companion object {
-        /** Where white and black text have the same contrast with what is behind them (both about 4.6 : 1). */
-        const val THRESHOLD = 0.179f
+        /**
+         * The background luminance where light and dark text have the same APCA contrast; darker pixels count as dark.
+         * About 0.36 (WCAG 2's ratio would say 0.18, but it overrates dark colours: APCA finds light text reads better
+         * on mid tones, such as a blue sky). Found from [apca] itself, so the two never disagree.
+         */
+        @JvmField val THRESHOLD: Float = run {
+            var a = 0.01f
+            var b = 0.99f
+            repeat(40) {
+                val m = (a + b) / 2
+                if (kotlin.math.abs(apca(LIGHT_TEXT, m)) > apca(DARK_TEXT, m)) a = m else b = m
+            }
+            (a + b) / 2
+        }
         private const val HALF = 0.5f
-
-        /** Whether text on this colour reads better light than dark. */
-        fun isDark(rgb: Int) = luminance(rgb) < THRESHOLD
+        /** How far, in darkness, the fade band reaches each way: about 5 px either side of the edge on a phone. */
+        const val FADE_LEVEL = 0.12f
         private const val MIN_AREA_CELLS = 4f
+        /** The least contrast ratio between the two sides of an edge for text to split along it. */
+        private const val MIN_STEP = 2f
+        /** APCA Lc 45: about 3:1, the least for large text over an image (WCAG, NN/g). */
+        const val GOOD_LC = 45f
+        /** The two text colours' luminance: white, and #222222. */
+        const val LIGHT_TEXT = 1f
+        const val DARK_TEXT = 0.016f
+
+        const val FLAT: Byte = 0
+        const val EDGE: Byte = 1
+        const val TEXTURE: Byte = 2
+
+        /** Structure tensor energy above which a cell is not flat (in sqrt-luminance per pixel, squared). */
+        private const val ENERGY = 0.006f
+        /** Coherence (0: changes in every direction, 1: all in one) from which strong change is an edge. */
+        private const val COHERENCE = 0.5f
+        /** An edge with more than this share of strong change around it (5 x 5 cells) is texture after all. */
+        private const val BUSY = 0.8f
+
+        /**
+         * The field for a wallpaper sampled per cell: [darkness] (share of dark pixels), [luma] (mean), [lo] and [hi]
+         * (its darkest and brightest tenth), and the structure tensor of its brightness summed over the cell
+         * ([jxx], [jyy], [jxy], gradients of the square root of luminance, [sub] x [sub] pixels a cell).
+         */
+        fun fromSamples(columns: Int, rows: Int, cell: Float, darkness: FloatArray, luma: FloatArray, lo: FloatArray, hi: FloatArray,
+            jxx: FloatArray, jyy: FloatArray, jxy: FloatArray, sub: Int): ContrastField {
+            val n = columns * rows
+            // The tensor over 3 x 3 cells (an edge is only an edge over some distance), then its eigenvalues
+            val sxx = boxMean(jxx, columns, rows, 1); val syy = boxMean(jyy, columns, rows, 1); val sxy = boxMean(jxy, columns, rows, 1)
+            val strong = BooleanArray(n)
+            val coherent = BooleanArray(n)
+            for (i in 0 until n) {
+                val tr = sxx[i] + syy[i]
+                val disc = sqrt((sxx[i] - syy[i]) * (sxx[i] - syy[i]) + 4 * sxy[i] * sxy[i])
+                strong[i] = tr / (sub * sub) > ENERGY
+                coherent[i] = disc / (tr + 1e-9f) >= COHERENCE // (l1 - l2) / (l1 + l2)
+            }
+            val strongShare = boxMean(FloatArray(n) { if (strong[it]) 1f else 0f }, columns, rows, 2)
+            val kind = ByteArray(n) { i ->
+                when {
+                    !strong[i] -> FLAT
+                    coherent[i] && strongShare[i] <= BUSY -> EDGE
+                    else -> TEXTURE
+                }
+            }
+            // Texture has no outline of its own: its cells take the shade of the wallpaper around them (7 x 7 cells)
+            val around = boxMean(luma, columns, rows, 3)
+            val d = FloatArray(n) { i -> if (kind[i] == TEXTURE) (if (around[i] < THRESHOLD) 1f else 0f) else darkness[i] }
+            return ContrastField(columns, rows, cell, d, kind, lo, hi)
+        }
+
+        private fun boxMean(v: FloatArray, columns: Int, rows: Int, r: Int): FloatArray = FloatArray(v.size) { i ->
+            val x = i % columns
+            val y = i / columns
+            var s = 0f
+            var n = 0
+            for (yy in maxOf(0, y - r)..minOf(rows - 1, y + r)) for (xx in maxOf(0, x - r)..minOf(columns - 1, x + r)) { s += v[yy * columns + xx]; n++ }
+            s / n
+        }
+
+        /** Whether text on this colour reads better light than dark (WCAG's crossover). */
+        fun isDark(rgb: Int) = luminance(rgb) < THRESHOLD
 
         /** sRGB colour to relative luminance (WCAG). */
         fun luminance(rgb: Int): Float {
@@ -143,6 +264,24 @@ class ContrastField(val columns: Int, val rows: Int, val cell: Float, val darkne
                 return if (s <= 0.04045f) s / 12.92f else ((s + 0.055f) / 1.055f).toDouble().pow(2.4).toFloat()
             }
             return 0.2126f * c(rgb shr 16 and 0xff) + 0.7152f * c(rgb shr 8 and 0xff) + 0.0722f * c(rgb and 0xff)
+        }
+
+        /**
+         * APCA lightness contrast (0.0.98G-4g) of text of luminance [text] on a background of [background]: positive
+         * for dark text on light, negative for light on dark. Lc 45 is about WCAG 3:1, Lc 60 about 4.5:1. (APCA uses
+         * its own simple luminance; WCAG's relative luminance is close enough for choosing between two colours.)
+         */
+        fun apca(text: Float, background: Float): Float {
+            fun clamp(y: Float) = if (y > 0.022f) y else y + (0.022f - y).toDouble().pow(1.414).toFloat()
+            val t = clamp(text)
+            val b = clamp(background)
+            return if (b > t) {
+                val s = (b.toDouble().pow(0.56) - t.toDouble().pow(0.57)).toFloat() * 1.14f
+                if (s < 0.1f) 0f else (s - 0.027f) * 100
+            } else {
+                val s = (b.toDouble().pow(0.65) - t.toDouble().pow(0.62)).toFloat() * 1.14f
+                if (s > -0.1f) 0f else (s + 0.027f) * 100
+            }
         }
 
         /** [rgb] seen through [tint] (ARGB, its alpha is how much of it there is). */
