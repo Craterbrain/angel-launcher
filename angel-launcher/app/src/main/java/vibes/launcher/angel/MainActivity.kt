@@ -245,8 +245,9 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // The bottom sheets take callbacks in their constructors, so the framework cannot re-create
         // them (no zero-arg constructor). Drop saved fragment state or recreation/process death crashes.
-        savedInstanceState?.remove("android:support:fragments")
-        super.onCreate(savedInstanceState)
+        // Nothing is restored: the open menus are fragments that hold callbacks, which cannot be rebuilt, so restoring one
+        // (dark mode switching while it is open) would crash the launcher. It closes instead.
+        super.onCreate(null)
         vibes.launcher.angel.util.DeviceUtils.applyOrientationLock(this)
         
         settingsManager = SettingsManager(this)
@@ -1600,7 +1601,7 @@ class MainActivity : FragmentActivity() {
         scrubberView.isEnabled = false
         appListAdapter.isEditMode = true
         editModeBanner.visibility = View.VISIBLE
-        tvEditModeBannerTitle.text = "Edit Home Screen"
+        tvEditModeBannerTitle.text = "Drag to arrange"
         loadUserWidget()
     }
 
@@ -1612,7 +1613,7 @@ class MainActivity : FragmentActivity() {
         scrubberView.isEnabled = false
         appListAdapter.isEditMode = false
         editModeBanner.visibility = View.VISIBLE
-        tvEditModeBannerTitle.text = "Edit Widgets & Bounding Boxes"
+        tvEditModeBannerTitle.text = "Drag a widget's edges"
         loadUserWidget()
     }
 
@@ -1644,8 +1645,8 @@ class MainActivity : FragmentActivity() {
             onEditLayout = {
                 showEditLayoutSpacingBottomSheet()
             },
-            onOpenSettings = {
-                startActivity(Intent(this, SettingsActivity::class.java))
+            onOpenSettings = { page ->
+                startActivity(Intent(this, SettingsActivity::class.java).putExtra(SettingsActivity.EXTRA_SCREEN, page.id))
             },
             onChangeWallpaper = {
                 try {

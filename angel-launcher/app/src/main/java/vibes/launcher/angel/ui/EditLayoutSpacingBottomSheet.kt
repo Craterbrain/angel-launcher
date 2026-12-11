@@ -11,26 +11,20 @@ import android.view.WindowManager
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import vibes.launcher.angel.data.SettingsManager
-import vibes.launcher.angel.theme.AngelLauncherTheme
+import app.plait.design.PlaitSheetSurface
+import app.plait.design.PlaitTextButton
+import app.plait.design.SettingsGroup
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
+import vibes.launcher.angel.data.SettingsManager
+import vibes.launcher.angel.settings.SliderRow
+import vibes.launcher.angel.theme.AngelLauncherTheme
 
 class EditLayoutSpacingBottomSheet(
     private val settingsManager: SettingsManager,
@@ -92,186 +86,38 @@ private fun EditLayoutSpacingContent(
     var bottomPaddingDp by remember { mutableIntStateOf(settingsManager.widgetBottomPaddingDp) }
     var widgetHeightDp by remember { mutableIntStateOf(settingsManager.userWidgetHeightDp) }
 
-    Surface(
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
-        color = MaterialTheme.colorScheme.surfaceColorAtElevation(3.dp),
-        tonalElevation = 6.dp,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 10.dp)
-        ) {
-            // Drag handle pill
-            Box(
-                modifier = Modifier
-                    .width(32.dp)
-                    .height(4.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
-                    .align(Alignment.CenterHorizontally)
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Header row with Reset action button
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = Icons.Rounded.Tune,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Edit Layout Spacing",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                }
-
-                IconButton(
-                    onClick = {
-                        topPaddingDp = 0
-                        bottomPaddingDp = 0
-                        settingsManager.widgetTopPaddingDp = 0
-                        settingsManager.widgetBottomPaddingDp = 0
-                        onLayoutChanged()
-                    },
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Refresh,
-                        contentDescription = "Reset Spacing",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
-                    )
+    PlaitSheetSurface("Spacing", actions = {
+        PlaitTextButton("Reset", {
+            topPaddingDp = 0
+            bottomPaddingDp = 0
+            settingsManager.widgetTopPaddingDp = 0
+            settingsManager.widgetBottomPaddingDp = 0
+            onLayoutChanged()
+        }, enabled = topPaddingDp != 0 || bottomPaddingDp != 0)
+    }) {
+        SettingsGroup(inset = 14.dp, sidePadding = 0.dp) {
+            row {
+                SliderRow("Above the clock", topPaddingDp.toFloat(), 0f..160f, "$topPaddingDp dp") {
+                    topPaddingDp = it.toInt()
+                    settingsManager.widgetTopPaddingDp = topPaddingDp
+                    onLayoutChanged()
                 }
             }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            // Single Compact Card for Sliders
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                    // Top Spacing
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "Top Spacing",
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "$topPaddingDp dp",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    Slider(
-                        value = topPaddingDp.toFloat(),
-                        onValueChange = { newValue ->
-                            val intVal = newValue.toInt()
-                            topPaddingDp = intVal
-                            settingsManager.widgetTopPaddingDp = intVal
-                            onLayoutChanged()
-                        },
-                        valueRange = 0f..160f,
-                        steps = 32,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(36.dp)
-                    )
-
-                    Spacer(modifier = Modifier.height(6.dp))
-
-                    // Bottom Spacing
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text(
-                            text = "Bottom Spacing",
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "$bottomPaddingDp dp",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                    Slider(
-                        value = bottomPaddingDp.toFloat(),
-                        onValueChange = { newValue ->
-                            val intVal = newValue.toInt()
-                            bottomPaddingDp = intVal
-                            settingsManager.widgetBottomPaddingDp = intVal
-                            onLayoutChanged()
-                        },
-                        valueRange = 0f..160f,
-                        steps = 32,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(36.dp)
-                    )
-
-                    if (hasActiveWidget) {
-                        Spacer(modifier = Modifier.height(6.dp))
-
-                        // User Widget Height
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "Widget Height",
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = if (widgetHeightDp == 0) "Auto" else "$widgetHeightDp dp",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
-                        Slider(
-                            value = (if (widgetHeightDp == 0) 140 else widgetHeightDp).toFloat(),
-                            enabled = widgetHeightDp != 0,
-                            onValueChange = { newValue ->
-                                val intVal = newValue.toInt()
-                                widgetHeightDp = intVal
-                                settingsManager.userWidgetHeightDp = intVal
-                                onLayoutChanged()
-                            },
-                            valueRange = 60f..380f,
-                            steps = 32,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(36.dp)
-                        )
-                    }
+            row {
+                SliderRow("Below the clock", bottomPaddingDp.toFloat(), 0f..160f, "$bottomPaddingDp dp") {
+                    bottomPaddingDp = it.toInt()
+                    settingsManager.widgetBottomPaddingDp = bottomPaddingDp
+                    onLayoutChanged()
                 }
             }
-
-            Spacer(modifier = Modifier.height(6.dp))
+            // A fixed height from before widgets had their own; an automatic one is set per widget, under Widgets
+            if (hasActiveWidget && widgetHeightDp != 0) row {
+                SliderRow("Widget height", widgetHeightDp.toFloat(), 60f..380f, "$widgetHeightDp dp") {
+                    widgetHeightDp = it.toInt()
+                    settingsManager.userWidgetHeightDp = widgetHeightDp
+                    onLayoutChanged()
+                }
+            }
         }
     }
 }

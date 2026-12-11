@@ -31,3 +31,4 @@ plugins {
 
 rootProject.name = "Angel Launcher"
 include(":app")
+include(":plait-design")
