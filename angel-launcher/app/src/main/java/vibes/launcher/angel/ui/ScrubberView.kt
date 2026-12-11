@@ -31,7 +31,8 @@ class ScrubberView @JvmOverloads constructor(
         val map = vibes.launcher.angel.contrast.WallpaperContrast.current
         if (!followsWallpaper || !vibes.launcher.angel.contrast.WallpaperContrast.enabled || map == null) { canvas.drawText(text, x, y, p); return }
         val half = p.measureText(text) / 2
-        val shade = map.shadeOf(where[0] + x - half, where[1] + y + p.ascent(), where[0] + x + half, where[1] + y + p.descent())
+        val shade = vibes.launcher.angel.contrast.ContrastField.shadeOf(
+            map.decide(where[0] + x - half, where[1] + y + p.ascent(), where[0] + x + half, where[1] + y + p.descent()))
         val keepColor = p.color
         fun side(dark: Boolean) {
             if (dark) { p.color = Color.argb(alpha, 255, 255, 255); p.setShadowLayer(2f, 1f, 1f, 0x80000000.toInt()) }

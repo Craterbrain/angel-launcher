@@ -104,7 +104,7 @@ fun ColorsPage(settings: SettingsManager) {
     var canRead by remember { mutableStateOf(WallpaperContrast.canRead(context)) }
     fun recheck() {
         canRead = WallpaperContrast.canRead(context)
-        if (canRead) WallpaperContrast.refresh(context, 0, force = true)
+        if (canRead) WallpaperContrast.refresh(context) // allowed now: the wallpaper itself is read
     }
     val askStorage = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { recheck() }
     val askAllFiles = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { recheck() }

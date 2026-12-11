@@ -844,6 +844,18 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    /** Keeps the wallpaper where the contrast map expects it (where Android shows it anyway when a launcher does not say). */
+    private fun pinWallpaper() {
+        window.decorView.windowToken?.let {
+            android.app.WallpaperManager.getInstance(this).setWallpaperOffsets(it, vibes.launcher.angel.contrast.WallpaperContrast.wallpaperOffsetX(this), 0.5f)
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        pinWallpaper() // the first time, the window had no token yet when the colours were applied
+    }
+
     private fun applyThemeColors() {
         val isDark = isDarkThemeActive()
         val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
@@ -853,11 +865,9 @@ class MainActivity : FragmentActivity() {
         window.navigationBarColor = getNavigationBarColorToApply()
 
         scrubberView.setTextColor(settingsManager.scrubberTextColor, settingsManager.scrubberTextOpacity)
-        // Text that follows the wallpaper's light and dark parts, read again if Angel's tint over it changed. The
-        // wallpaper is pinned where the map expects it (where Android shows it anyway when a launcher does not say).
-        window.decorView.windowToken?.let {
-            android.app.WallpaperManager.getInstance(this).setWallpaperOffsets(it, vibes.launcher.angel.contrast.WallpaperContrast.wallpaperOffsetX(this), 0.5f)
-        }
+        // Text that follows the wallpaper's light and dark parts: brought up to date (it does nothing unless the
+        // wallpaper, the screen or Angel's tint over the list changed)
+        pinWallpaper()
         vibes.launcher.angel.contrast.WallpaperContrast.enabled = settingsManager.autoTextContrast
         if (settingsManager.autoTextContrast) vibes.launcher.angel.contrast.WallpaperContrast.refresh(this, getAppListTintColor())
         
