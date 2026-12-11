@@ -8,17 +8,20 @@ import kotlin.math.pow
  * Where on the screen text should be light, and where dark: the wallpaper's brightness sampled on a grid, and the
  * outline of its dark parts. Plain Kotlin (no Android), so it can be tested on its own.
  *
- * [luma] is the relative luminance (0 = black, 1 = white) of each grid point, row after row; point (x, y) stands for
- * the screen point ((x + 0.5) * cell, (y + 0.5) * cell).
+ * [darkness] is, for each grid point row after row, how much of the wallpaper around it is dark (0 = none, 1 = all):
+ * each pixel counts as dark or light by itself ([isDark]), and a cell's share of dark pixels is its darkness. The
+ * outline runs where half is dark, which is where the wallpaper's own edge is; averaging brightness instead would
+ * move the outline into the dark side (the threshold is far from mid grey). Point (x, y) stands for the screen point
+ * ((x + 0.5) * cell, (y + 0.5) * cell).
  */
-class ContrastField(val columns: Int, val rows: Int, val cell: Float, luma: FloatArray) {
+class ContrastField(val columns: Int, val rows: Int, val cell: Float, val darkness: FloatArray) {
     enum class Shade { DARK, LIGHT, BOTH }
 
     /** Smoothed a little, so speckles in a photo do not each get an outline. */
-    private val field = blur(luma)
+    private val field = blur(darkness)
 
     /** Dark points: text there is light. */
-    private val dark = BooleanArray(field.size) { field[it] < THRESHOLD }
+    private val dark = BooleanArray(field.size) { field[it] >= HALF }
 
     /**
      * Closed outlines round the dark parts, in screen pixels: each is x0, y0, x1, y1, ... Fill them even-odd. Parts
@@ -52,11 +55,11 @@ class ContrastField(val columns: Int, val rows: Int, val cell: Float, luma: Floa
         sum / n
     }
 
-    /** Marching squares over the grid, with a light border round it so every outline closes. */
+    /** Marching squares over the grid, with a light (not dark) border round it so every outline closes. */
     private fun trace(): List<FloatArray> {
         val w = columns + 2
         val h = rows + 2
-        fun value(x: Int, y: Int) = if (x < 1 || y < 1 || x > columns || y > rows) 1f else field[(y - 1) * columns + (x - 1)]
+        fun value(x: Int, y: Int) = if (x < 1 || y < 1 || x > columns || y > rows) 0f else field[(y - 1) * columns + (x - 1)]
         // A crossing on an edge of the grid: horizontal edges are (x, y)-(x+1, y), vertical (x, y)-(x, y+1)
         fun edgeKey(x: Int, y: Int, vertical: Boolean) = ((y * w + x) shl 1) or (if (vertical) 1 else 0)
         fun point(key: Int): Pair<Float, Float> {
@@ -66,7 +69,7 @@ class ContrastField(val columns: Int, val rows: Int, val cell: Float, luma: Floa
             val y = base / w
             val a = value(x, y)
             val b = if (vertical) value(x, y + 1) else value(x + 1, y)
-            val t = if (a == b) 0.5f else ((THRESHOLD - a) / (b - a)).coerceIn(0f, 1f)
+            val t = if (a == b) 0.5f else ((HALF - a) / (b - a)).coerceIn(0f, 1f)
             val gx = if (vertical) x.toFloat() else x + t
             val gy = if (vertical) y + t else y.toFloat()
             return ((gx - 1 + 0.5f) * cell) to ((gy - 1 + 0.5f) * cell)
@@ -79,10 +82,10 @@ class ContrastField(val columns: Int, val rows: Int, val cell: Float, luma: Floa
             }
         }
         for (y in 0 until h - 1) for (x in 0 until w - 1) {
-            val tl = value(x, y) < THRESHOLD
-            val tr = value(x + 1, y) < THRESHOLD
-            val br = value(x + 1, y + 1) < THRESHOLD
-            val bl = value(x, y + 1) < THRESHOLD
+            val tl = value(x, y) >= HALF
+            val tr = value(x + 1, y) >= HALF
+            val br = value(x + 1, y + 1) >= HALF
+            val bl = value(x, y + 1) >= HALF
             val top = edgeKey(x, y, false)
             val bottom = edgeKey(x, y + 1, false)
             val left = edgeKey(x, y, true)
@@ -97,7 +100,7 @@ class ContrastField(val columns: Int, val rows: Int, val cell: Float, luma: Floa
                 2 -> link(crossings[0], crossings[1])
                 4 -> {
                     // A saddle: the average in the middle says whether the two dark corners join
-                    val centreDark = (value(x, y) + value(x + 1, y) + value(x + 1, y + 1) + value(x, y + 1)) / 4 < THRESHOLD
+                    val centreDark = (value(x, y) + value(x + 1, y) + value(x + 1, y + 1) + value(x, y + 1)) / 4 >= HALF
                     if (centreDark == tl) { link(top, right); link(bottom, left) } else { link(top, left); link(bottom, right) }
                 }
             }
@@ -127,6 +130,10 @@ class ContrastField(val columns: Int, val rows: Int, val cell: Float, luma: Floa
     companion object {
         /** Where white and black text have the same contrast with what is behind them (both about 4.6 : 1). */
         const val THRESHOLD = 0.179f
+        private const val HALF = 0.5f
+
+        /** Whether text on this colour reads better light than dark. */
+        fun isDark(rgb: Int) = luminance(rgb) < THRESHOLD
         private const val MIN_AREA_CELLS = 4f
 
         /** sRGB colour to relative luminance (WCAG). */

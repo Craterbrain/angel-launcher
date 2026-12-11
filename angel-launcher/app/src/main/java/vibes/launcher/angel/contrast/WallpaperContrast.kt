@@ -36,6 +36,8 @@ object WallpaperContrast {
     private const val TAG = "WallpaperContrast"
     /** Grid points across the screen: about 14 px apart on a phone, fine enough for text, cheap to trace. */
     private const val COLUMNS = 72
+    /** Pixels sampled across each grid cell (each way): how finely the edge is found within a cell. */
+    private const val SUB = 7
 
     class Map(val field: ContrastField?, val wholeScreenDark: Boolean, val width: Int, val height: Int) {
         /** The dark parts' outline, in screen pixels. */
@@ -116,6 +118,8 @@ object WallpaperContrast {
             }, main)
         }
         if (!force && tint == lastTint && plain != null) return
+        // The last map straight away, so text does not start in the wrong colours while the wallpaper is read
+        if (plain == null) load(app)?.let { (a, b) -> plain = a; withTint = b; redrawAll() }
         lastTint = tint
         val mine = ++generation
         worker.execute {
@@ -123,10 +127,50 @@ object WallpaperContrast {
             main.post {
                 if (mine != generation) return@post
                 plain = a; withTint = b
+                worker.execute { save(app, a, b) }
+                Log.i(TAG, "map: wallpaper read=$readWallpaper, outlines ${a.field?.outlines?.size} / ${b.field?.outlines?.size}, " +
+                    "whole screen dark ${a.wholeScreenDark} / ${b.wholeScreenDark}, tint ${Integer.toHexString(tint)}")
                 redrawAll()
             }
         }
     }
+
+    /** The last maps, kept so the next start has them at once: the grid's darkness, nothing of the picture itself. */
+    private fun store(context: Context) = java.io.File(context.noBackupFilesDir, "wallpaper_contrast.bin")
+
+    private fun save(context: Context, a: Map, b: Map) = runCatching {
+        java.io.DataOutputStream(java.io.BufferedOutputStream(java.io.FileOutputStream(store(context)))).use { out ->
+            out.writeInt(1)
+            for (m in listOf(a, b)) {
+                out.writeInt(m.width); out.writeInt(m.height); out.writeBoolean(m.wholeScreenDark)
+                val f = m.field
+                out.writeBoolean(f != null)
+                if (f != null) {
+                    out.writeInt(f.columns); out.writeInt(f.rows); out.writeFloat(f.cell)
+                    f.darkness.forEach { out.writeFloat(it) }
+                }
+            }
+        }
+    }
+
+    private fun load(context: Context): Pair<Map, Map>? = runCatching {
+        val (w, h) = screenSize(context)
+        java.io.DataInputStream(java.io.BufferedInputStream(java.io.FileInputStream(store(context)))).use { input ->
+            if (input.readInt() != 1) return null
+            fun one(): Map {
+                val mw = input.readInt(); val mh = input.readInt(); val dark = input.readBoolean()
+                val field = if (!input.readBoolean()) null else {
+                    val c = input.readInt(); val r = input.readInt(); val cell = input.readFloat()
+                    ContrastField(c, r, cell, FloatArray(c * r) { input.readFloat() })
+                }
+                return Map(field, dark, mw, mh)
+            }
+            val a = one()
+            val b = one()
+            // Only for this screen size (a rotated or another screen gets a new reading)
+            if (a.width != w || a.height != h) null else a to b
+        }
+    }.getOrNull()
 
     private fun screenSize(context: Context): Pair<Int, Int> {
         val wm = context.getSystemService(WindowManager::class.java)
@@ -168,7 +212,7 @@ object WallpaperContrast {
         // The wallpaper as the system draws it (WallpaperCropper, then the window manager's offset, which Angel sets
         // with [wallpaperOffsetX]): scaled to cover the screen, from its left edge (right edge in a right-to-left language),
         // centred top to bottom
-        val sample = Bitmap.createBitmap(COLUMNS * 4, rows * 4, Bitmap.Config.ARGB_8888)
+        val sample = Bitmap.createBitmap(COLUMNS * SUB, rows * SUB, Bitmap.Config.ARGB_8888)
         val scale = max(w.toFloat() / bitmap.width, h.toFloat() / bitmap.height)
         val rtl = context.resources.configuration.layoutDirection == android.view.View.LAYOUT_DIRECTION_RTL
         val m = Matrix().apply {
@@ -184,16 +228,17 @@ object WallpaperContrast {
         sample.getPixels(px, 0, sample.width, 0, 0, sample.width, sample.height)
         sample.recycle()
         fun field(t: Int): ContrastField {
-            val luma = FloatArray(COLUMNS * rows)
+            // Each sampled pixel is dark or light by itself; a cell's darkness is its share of dark pixels
+            val darkness = FloatArray(COLUMNS * rows)
             for (y in 0 until rows) for (x in 0 until COLUMNS) {
-                var s = 0f
-                for (dy in 0 until 4) for (dx in 0 until 4) {
-                    val c = px[(y * 4 + dy) * sample.width + x * 4 + dx] and 0xffffff
-                    s += ContrastField.luminance(if (t ushr 24 == 0) c else ContrastField.blend(c, t))
+                var n = 0
+                for (dy in 0 until SUB) for (dx in 0 until SUB) {
+                    val c = px[(y * SUB + dy) * sample.width + x * SUB + dx] and 0xffffff
+                    if (ContrastField.isDark(if (t ushr 24 == 0) c else ContrastField.blend(c, t))) n++
                 }
-                luma[y * COLUMNS + x] = s / 16
+                darkness[y * COLUMNS + x] = n / (SUB * SUB).toFloat()
             }
-            return ContrastField(COLUMNS, rows, cell, luma)
+            return ContrastField(COLUMNS, rows, cell, darkness)
         }
         return Map(field(0), false, w, h) to Map(field(tint), false, w, h)
     }
