@@ -29,7 +29,7 @@
                 android:orientation="horizontal"
                 android:gravity="bottom">
                 
-                <TextView
+                <vibes.launcher.angel.contrast.ContrastTextView
                     android:id="@+id/clockText"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -43,7 +43,7 @@
                     android:includeFontPadding="false"
                     android:fontFamily="sans-serif" />
                 
-                <TextView
+                <vibes.launcher.angel.contrast.ContrastTextView
                     android:id="@+id/amPmText"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -60,7 +60,7 @@
                     android:includeFontPadding="false" />
             </LinearLayout>
 
-            <TextView
+            <vibes.launcher.angel.contrast.ContrastTextView
                 android:id="@+id/dateText"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -103,7 +103,7 @@
                     android:contentDescription="Weather Icon"
                     android:layout_marginEnd="6dp" />
 
-                <TextView
+                <vibes.launcher.angel.contrast.ContrastTextView
                     android:id="@+id/weatherTempText"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
@@ -118,7 +118,7 @@
                     android:includeFontPadding="false" />
             </LinearLayout>
 
-            <TextView
+            <vibes.launcher.angel.contrast.ContrastTextView
                 android:id="@+id/weatherConditionText"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -136,7 +136,7 @@
                 android:fontFamily="sans-serif"
                 android:gravity="end" />
 
-            <TextView
+            <vibes.launcher.angel.contrast.ContrastTextView
                 android:id="@+id/weatherText"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -171,7 +171,7 @@
             android:layout_weight="1"
             android:gravity="center"
             android:orientation="vertical">
-            <TextView
+            <vibes.launcher.angel.contrast.ContrastTextView
                 android:id="@+id/forecastDay1Name"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -191,7 +191,7 @@
                 android:contentDescription="Forecast Day 1"
                 android:layout_marginTop="6dp"
                 android:layout_marginBottom="6dp"/>
-            <TextView
+            <vibes.launcher.angel.contrast.ContrastTextView
                 android:id="@+id/forecastDay1Temp"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -203,7 +203,7 @@
                 android:shadowDx="1"
                 android:shadowDy="2"
                 android:shadowRadius="4"/>
-            <TextView
+            <vibes.launcher.angel.contrast.ContrastTextView
                 android:id="@+id/forecastDay1Precip"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -223,7 +223,7 @@
             android:layout_weight="1"
             android:gravity="center"
             android:orientation="vertical">
-            <TextView
+            <vibes.launcher.angel.contrast.ContrastTextView
                 android:id="@+id/forecastDay2Name"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -243,7 +243,7 @@
                 android:contentDescription="Forecast Day 2"
                 android:layout_marginTop="6dp"
                 android:layout_marginBottom="6dp"/>
-            <TextView
+            <vibes.launcher.angel.contrast.ContrastTextView
                 android:id="@+id/forecastDay2Temp"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -255,7 +255,7 @@
                 android:shadowDx="1"
                 android:shadowDy="2"
                 android:shadowRadius="4"/>
-            <TextView
+            <vibes.launcher.angel.contrast.ContrastTextView
                 android:id="@+id/forecastDay2Precip"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -275,7 +275,7 @@
             android:layout_weight="1"
             android:gravity="center"
             android:orientation="vertical">
-            <TextView
+            <vibes.launcher.angel.contrast.ContrastTextView
                 android:id="@+id/forecastDay3Name"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -295,7 +295,7 @@
                 android:contentDescription="Forecast Day 3"
                 android:layout_marginTop="6dp"
                 android:layout_marginBottom="6dp"/>
-            <TextView
+            <vibes.launcher.angel.contrast.ContrastTextView
                 android:id="@+id/forecastDay3Temp"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -307,7 +307,7 @@
                 android:shadowDx="1"
                 android:shadowDy="2"
                 android:shadowRadius="4"/>
-            <TextView
+            <vibes.launcher.angel.contrast.ContrastTextView
                 android:id="@+id/forecastDay3Precip"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -327,7 +327,7 @@
             android:layout_weight="1"
             android:gravity="center"
             android:orientation="vertical">
-            <TextView
+            <vibes.launcher.angel.contrast.ContrastTextView
                 android:id="@+id/forecastDay4Name"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -347,7 +347,7 @@
                 android:contentDescription="Forecast Day 4"
                 android:layout_marginTop="6dp"
                 android:layout_marginBottom="6dp"/>
-            <TextView
+            <vibes.launcher.angel.contrast.ContrastTextView
                 android:id="@+id/forecastDay4Temp"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -359,7 +359,7 @@
                 android:shadowDx="1"
                 android:shadowDy="2"
                 android:shadowRadius="4"/>
-            <TextView
+            <vibes.launcher.angel.contrast.ContrastTextView
                 android:id="@+id/forecastDay4Precip"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -379,7 +379,7 @@
             android:layout_weight="1"
             android:gravity="center"
             android:orientation="vertical">
-            <TextView
+            <vibes.launcher.angel.contrast.ContrastTextView
                 android:id="@+id/forecastDay5Name"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -399,7 +399,7 @@
                 android:contentDescription="Forecast Day 5"
                 android:layout_marginTop="6dp"
                 android:layout_marginBottom="6dp"/>
-            <TextView
+            <vibes.launcher.angel.contrast.ContrastTextView
                 android:id="@+id/forecastDay5Temp"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
@@ -411,7 +411,7 @@
                 android:shadowDx="1"
                 android:shadowDy="2"
                 android:shadowRadius="4"/>
-            <TextView
+            <vibes.launcher.angel.contrast.ContrastTextView
                 android:id="@+id/forecastDay5Precip"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"

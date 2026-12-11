@@ -15,7 +15,45 @@ import kotlin.math.abs
 
 class ScrubberView @JvmOverloads constructor(
     context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
-) : View(context, attrs, defStyleAttr) {
+) : View(context, attrs, defStyleAttr), vibes.launcher.angel.contrast.WallpaperContrast.ContrastAware {
+
+    // Letters that follow the wallpaper (contrast/WallpaperContrast): light on dark parts, dark on light ones
+    private val where = IntArray(2)
+    /** False while something else covers the wallpaper behind the letters (the search page). */
+    var followsWallpaper = true
+        set(value) { if (field != value) { field = value; invalidate() } }
+    override fun contrastChanged() = invalidate()
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); vibes.launcher.angel.contrast.WallpaperContrast.register(this) }
+    override fun onDetachedFromWindow() { vibes.launcher.angel.contrast.WallpaperContrast.unregister(this); super.onDetachedFromWindow() }
+
+    /** Draws [text] at ([x], [y]) with [p], in the wallpaper's contrasting colours when that is on. */
+    private fun drawLetter(canvas: Canvas, text: String, x: Float, y: Float, p: Paint, alpha: Int) {
+        val map = vibes.launcher.angel.contrast.WallpaperContrast.current
+        if (!followsWallpaper || !vibes.launcher.angel.contrast.WallpaperContrast.enabled || map == null) { canvas.drawText(text, x, y, p); return }
+        val half = p.measureText(text) / 2
+        val shade = map.shadeOf(where[0] + x - half, where[1] + y + p.ascent(), where[0] + x + half, where[1] + y + p.descent())
+        val keepColor = p.color
+        fun side(dark: Boolean) {
+            if (dark) { p.color = Color.argb(alpha, 255, 255, 255); p.setShadowLayer(2f, 1f, 1f, 0x80000000.toInt()) }
+            else { p.color = Color.argb(alpha, 0x22, 0x22, 0x22); p.setShadowLayer(3f, 0f, 0f, Color.argb(alpha, 255, 255, 255)) }
+            canvas.drawText(text, x, y, p)
+        }
+        when (shade) {
+            vibes.launcher.angel.contrast.ContrastField.Shade.DARK -> side(true)
+            vibes.launcher.angel.contrast.ContrastField.Shade.LIGHT -> side(false)
+            vibes.launcher.angel.contrast.ContrastField.Shade.BOTH -> {
+                canvas.save(); canvas.translate(-where[0].toFloat(), -where[1].toFloat()); canvas.clipPath(map.darkPath)
+                canvas.translate(where[0].toFloat(), where[1].toFloat()); side(true); canvas.restore()
+                canvas.save(); canvas.translate(-where[0].toFloat(), -where[1].toFloat())
+                if (android.os.Build.VERSION.SDK_INT >= 26) canvas.clipOutPath(map.darkPath)
+                else @Suppress("DEPRECATION") canvas.clipPath(map.darkPath, android.graphics.Region.Op.DIFFERENCE)
+                canvas.translate(where[0].toFloat(), where[1].toFloat()); side(false); canvas.restore()
+            }
+        }
+        p.color = keepColor
+        if (p === apexPaint) p.setShadowLayer(4f, 2f, 2f, Color.parseColor("#80000000"))
+        else p.setShadowLayer(2f, 1f, 1f, Color.parseColor("#80000000"))
+    }
 
     private val letters = listOf("☆", "#") + ('A'..'Z').map { it.toString() } + listOf("○")
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -68,6 +106,7 @@ class ScrubberView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        getLocationOnScreen(where)
         
         val startY = height * (2f / 7f)
         val usableHeight = height * (4f / 7f)
@@ -89,14 +128,14 @@ class ScrubberView @JvmOverloads constructor(
                 }
             }
             
-            canvas.drawText(letters[i], x, y, paint)
+            drawLetter(canvas, letters[i], x, y, paint, Color.alpha(paint.color))
         }
         
         // Draw apex character if active
         if (isActive && touchY != null && waveAmplitude > 0 && lastSelectedIndex in letters.indices) {
             val letter = letters[lastSelectedIndex]
             val apexX = baseX - maxAmplitude - (50f * resources.displayMetrics.density) // Further left
-            canvas.drawText(letter, apexX, touchY!! - ((apexPaint.descent() + apexPaint.ascent()) / 2), apexPaint)
+            drawLetter(canvas, letter, apexX, touchY!! - ((apexPaint.descent() + apexPaint.ascent()) / 2), apexPaint, Color.alpha(apexPaint.color))
         }
     }
 

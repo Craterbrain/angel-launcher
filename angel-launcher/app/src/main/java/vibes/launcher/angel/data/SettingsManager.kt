@@ -151,6 +151,11 @@ class SettingsManager(private val context: Context) {
         get() = getCachedInt("theme_mode", 0)
         set(value) = setCachedInt("theme_mode", value)
 
+    /** Text over the wallpaper is light on its dark parts and dark on its light parts (see contrast/WallpaperContrast). */
+    var autoTextContrast: Boolean
+        get() = getCachedBoolean("auto_text_contrast", true)
+        set(value) = setCachedBoolean("auto_text_contrast", value)
+
     var navBarThemeMode: Int // 0 = Transparent, 1 = Monet Secondary
         get() = getCachedInt("nav_bar_theme_mode", 0)
         set(value) = setCachedInt("nav_bar_theme_mode", value)

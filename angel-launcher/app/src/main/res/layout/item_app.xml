@@ -14,7 +14,7 @@
         android:layout_width="48dp"
         android:layout_height="48dp" />
 
-    <TextView
+    <vibes.launcher.angel.contrast.ContrastTextView
         android:id="@+id/appName"
         android:layout_width="0dp"
         android:layout_height="wrap_content"

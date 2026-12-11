@@ -36,6 +36,7 @@ import app.plait.design.PlaitTextField
 import app.plait.design.SettingsGroup
 import app.plait.design.SettingsRow
 import app.plait.design.SwitchRow
+import vibes.launcher.angel.contrast.WallpaperContrast
 import vibes.launcher.angel.data.SettingsManager
 import java.util.Locale
 
@@ -49,22 +50,24 @@ private class ColorSpec(
     val reset: (SettingsManager) -> Unit,
     /** Can follow the wallpaper instead of a color of its own. */
     val hasWallpaper: Boolean = false,
+    /** Text over the wallpaper: with "Text follows the wallpaper" on, only its opacity is its own. */
+    val followsText: Boolean = false,
 )
 
 private val COLOR_GROUPS = listOf(
     "Home screen" to listOf(
         ColorSpec("Clock and date", { it.clockTextColor }, { s, v -> s.clockTextColor = v },
-            { it.clockTextOpacity }, { s, v -> s.clockTextOpacity = v }, { it.resetClockTextColor() }),
+            { it.clockTextOpacity }, { s, v -> s.clockTextOpacity = v }, { it.resetClockTextColor() }, followsText = true),
         ColorSpec("Weather", { it.weatherTextColor }, { s, v -> s.weatherTextColor = v },
-            { it.weatherTextOpacity }, { s, v -> s.weatherTextOpacity = v }, { it.resetWeatherTextColor() }),
+            { it.weatherTextOpacity }, { s, v -> s.weatherTextOpacity = v }, { it.resetWeatherTextColor() }, followsText = true),
         ColorSpec("Editing banner", { it.editModeBannerColor }, { s, v -> s.editModeBannerColor = v },
             { it.editModeBannerOpacity }, { s, v -> s.editModeBannerOpacity = v }, { it.resetEditModeBannerColor() }),
     ),
     "App list" to listOf(
         ColorSpec("App names", { it.appTextColor }, { s, v -> s.appTextColor = v },
-            { it.appTextOpacity }, { s, v -> s.appTextOpacity = v }, { it.resetAppTextColor() }),
+            { it.appTextOpacity }, { s, v -> s.appTextOpacity = v }, { it.resetAppTextColor() }, followsText = true),
         ColorSpec("Letters on the edge", { it.scrubberTextColor }, { s, v -> s.scrubberTextColor = v },
-            { it.scrubberTextOpacity }, { s, v -> s.scrubberTextOpacity = v }, { it.resetScrubberTextColor() }),
+            { it.scrubberTextOpacity }, { s, v -> s.scrubberTextOpacity = v }, { it.resetScrubberTextColor() }, followsText = true),
         ColorSpec("Background", { it.appListCustomColor }, { s, v -> s.appListCustomColor = v },
             { it.appListTintOpacity }, { s, v -> s.appListTintOpacity = v }, { it.resetAppListTint() }, hasWallpaper = true),
     ),
@@ -96,13 +99,35 @@ fun ColorsPage(settings: SettingsManager) {
     var revision by remember { mutableIntStateOf(0) }
     var editing by remember { mutableStateOf<ColorSpec?>(null) }
     var confirmReset by remember { mutableStateOf(false) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var follow by remember { mutableStateOf(settings.autoTextContrast) }
+    var canRead by remember { mutableStateOf(WallpaperContrast.canRead(context)) }
+    fun recheck() {
+        canRead = WallpaperContrast.canRead(context)
+        if (canRead) WallpaperContrast.refresh(context, 0, force = true)
+    }
+    val askStorage = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { recheck() }
+    val askAllFiles = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { recheck() }
     Page {
+        section("Text", inset = 14) {
+            row {
+                SwitchRow("Text follows the wallpaper", follow, { follow = it; settings.autoTextContrast = it; revision++ },
+                    subtitle = "Light on its dark parts, dark on its light parts, split where they meet")
+            }
+            if (follow && !canRead) row {
+                SettingsRow("Follow its light and dark parts exactly", subtitle = "Android lets a launcher read the wallpaper only with all-files access. Angel reads nothing else with it. Without it, all text gets one colour from the wallpaper's overall shade.",
+                    onClick = {
+                        val intent = WallpaperContrast.accessIntent(context)
+                        if (intent != null) askAllFiles.launch(intent) else askStorage.launch(android.Manifest.permission.READ_EXTERNAL_STORAGE)
+                    })
+            }
+        }
         COLOR_GROUPS.forEach { (label, specs) ->
             section(label, inset = 14) {
                 specs.forEach { spec ->
                     row {
                         @Suppress("UNUSED_EXPRESSION") revision
-                        val wallpaper = spec.hasWallpaper && settings.appListMonetEnabled
+                        val wallpaper = spec.hasWallpaper && settings.appListMonetEnabled || spec.followsText && follow
                         val color = spec.getColor(settings)
                         val opacity = spec.getOpacity(settings)
                         val name = if (wallpaper) "Wallpaper" else PRESETS.firstOrNull { hex(it.second) == hex(color) }?.first ?: hex(color)
@@ -114,7 +139,7 @@ fun ColorsPage(settings: SettingsManager) {
         }
         item { PlaitTextButton("Reset all colors", { confirmReset = true }, Modifier.padding(top = 8.dp)) }
     }
-    editing?.let { spec -> ColorSheet(settings, spec, onEdit = { it(); revision++ }, onDismiss = { editing = null }) }
+    editing?.let { spec -> ColorSheet(settings, spec, follow, onEdit = { it(); revision++ }, onDismiss = { editing = null }) }
     if (confirmReset) PlaitDialog("Reset all colors?", "Reset", { settings.resetAllColors(); revision++; confirmReset = false },
         { confirmReset = false }, destructive = true) { Text("All nine go back to how they started.") }
 }
@@ -127,10 +152,10 @@ private fun Swatch(color: Color, opacity: Float, size: Dp) = Box(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ColorSheet(settings: SettingsManager, spec: ColorSpec, onEdit: (() -> Unit) -> Unit, onDismiss: () -> Unit) {
+private fun ColorSheet(settings: SettingsManager, spec: ColorSpec, followText: Boolean, onEdit: (() -> Unit) -> Unit, onDismiss: () -> Unit) {
     var color by remember { mutableIntStateOf(spec.getColor(settings)) }
     var opacity by remember { mutableStateOf(spec.getOpacity(settings)) }
-    var wallpaper by remember { mutableStateOf(spec.hasWallpaper && settings.appListMonetEnabled) }
+    var wallpaper by remember { mutableStateOf(spec.hasWallpaper && settings.appListMonetEnabled || spec.followsText && followText) }
     var typed by remember { mutableStateOf(hex(color)) }
     fun pick(value: Int) {
         color = value
@@ -172,7 +197,7 @@ private fun ColorSheet(settings: SettingsManager, spec: ColorSpec, onEdit: (() -
                 onEdit { spec.reset(settings) }
                 color = spec.getColor(settings)
                 opacity = spec.getOpacity(settings)
-                wallpaper = spec.hasWallpaper && settings.appListMonetEnabled
+                wallpaper = spec.hasWallpaper && settings.appListMonetEnabled || spec.followsText && followText
                 typed = hex(color)
             })
             Swatch(if (wallpaper) MaterialTheme.colorScheme.primary else Color(color), opacity, 40.dp)

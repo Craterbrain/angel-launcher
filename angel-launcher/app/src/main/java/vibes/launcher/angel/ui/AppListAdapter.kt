@@ -29,6 +29,9 @@ class AppListAdapter(
     private val onAppLongClick: (AppModel, View) -> Unit
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
+    /** Whether its text is over the wallpaper (see contrast/ContrastTextView). */
+    var followsWallpaper = true
+
     companion object {
         const val VIEW_TYPE_HEADER = 0
         const val VIEW_TYPE_APP = 1
@@ -238,6 +241,7 @@ class AppListAdapter(
                 )
                 headerText.text = header.title
                 headerText.setTextColor(cachedTextColor)
+                (headerText as? vibes.launcher.angel.contrast.ContrastTextView)?.followsWallpaper = followsWallpaper
 
                 val isDark = when (settingsManager.themeMode) {
                     1 -> false
@@ -292,6 +296,7 @@ class AppListAdapter(
             }
 
             appName.text = app.displayLabel
+            (appName as? vibes.launcher.angel.contrast.ContrastTextView)?.followsWallpaper = followsWallpaper
             appName.setTextColor(cachedTextColor)
 
             val isDark = when (settingsManager.themeMode) {

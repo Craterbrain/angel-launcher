@@ -426,6 +426,8 @@ class MainActivity : FragmentActivity() {
         recyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                 super.onScrolled(recyclerView, dx, dy)
+                // Rows moved over the wallpaper: the ones that now sit on another part of it are drawn again
+                vibes.launcher.angel.contrast.WallpaperContrast.moved()
                 // Revert to State 0 via scrubber ☆ or swipe-down gesture, not just scrolling to the top item.
             }
         })
@@ -433,6 +435,7 @@ class MainActivity : FragmentActivity() {
         // Search UI Setup
         val recentAppsRecyclerView = findViewById<RecyclerView>(R.id.recentAppsRecyclerView)
         recentAppListAdapter = AppListAdapter(emptyList(), lifecycleScope, iconCacheManager, iconExtractor, currentIconPackPackage, currentIconPackResources, settingsManager, onAppClick, onAppLongClick)
+        recentAppListAdapter.followsWallpaper = false // the search page has its own background
         recentAppsRecyclerView.layoutManager = LinearLayoutManager(this)
         recentAppsRecyclerView.itemAnimator = null
         recentAppsRecyclerView.adapter = recentAppListAdapter
@@ -850,6 +853,13 @@ class MainActivity : FragmentActivity() {
         window.navigationBarColor = getNavigationBarColorToApply()
 
         scrubberView.setTextColor(settingsManager.scrubberTextColor, settingsManager.scrubberTextOpacity)
+        // Text that follows the wallpaper's light and dark parts, read again if Angel's tint over it changed. The
+        // wallpaper is pinned where the map expects it (where Android shows it anyway when a launcher does not say).
+        window.decorView.windowToken?.let {
+            android.app.WallpaperManager.getInstance(this).setWallpaperOffsets(it, vibes.launcher.angel.contrast.WallpaperContrast.wallpaperOffsetX(this), 0.5f)
+        }
+        vibes.launcher.angel.contrast.WallpaperContrast.enabled = settingsManager.autoTextContrast
+        if (settingsManager.autoTextContrast) vibes.launcher.angel.contrast.WallpaperContrast.refresh(this, getAppListTintColor())
         
         val dimColor = androidx.core.graphics.ColorUtils.setAlphaComponent(
             settingsManager.searchDimColor,
@@ -971,6 +981,7 @@ class MainActivity : FragmentActivity() {
         if (isStateOneActive) return
         exitAllEditModes()
         isStateOneActive = true
+        vibes.launcher.angel.contrast.WallpaperContrast.tinted = true
         widgetAreaContainer.visibility = View.GONE
         headerWidget.visibility = View.GONE
         headerWidget.alpha = 0f
@@ -997,6 +1008,7 @@ class MainActivity : FragmentActivity() {
     private fun revertToStateZero() {
         if (!isStateOneActive) return
         isStateOneActive = false
+        vibes.launcher.angel.contrast.WallpaperContrast.tinted = false
         widgetAreaContainer.visibility = View.VISIBLE
         if (settingsManager.showWidget) {
             headerWidget.visibility = View.VISIBLE
@@ -1027,6 +1039,7 @@ class MainActivity : FragmentActivity() {
     private fun showSearch() {
         exitAllEditModes()
         isSearchActive = true
+        scrubberView.followsWallpaper = false // the search page covers the wallpaper
         searchDimBackground.visibility = View.VISIBLE
         searchContainer.visibility = View.VISIBLE
         
@@ -1047,6 +1060,7 @@ class MainActivity : FragmentActivity() {
 
     private fun hideSearch() {
         isSearchActive = false
+        scrubberView.followsWallpaper = true
         
         val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
         imm.hideSoftInputFromWindow(searchInput.windowToken, 0)
