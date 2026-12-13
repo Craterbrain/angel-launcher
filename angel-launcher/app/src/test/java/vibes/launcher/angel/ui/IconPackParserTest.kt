@@ -58,4 +58,38 @@ class IconPackParserTest {
         assertTrue(browserDrawables.contains("firefox"))
         assertTrue(browserDrawables.contains("browser_default"))
     }
+
+    @Test
+    fun componentNamesSupportFullAndRelativeActivitiesAndBarePackageNames() {
+        for (component in listOf("ComponentInfo{com.app/com.app.Main}", "ComponentInfo{com.app/.Main}", "com.app")) {
+            assertEquals("com.app", IconPackParser.packageFromComponent(component))
+        }
+    }
+
+    @Test
+    fun incompleteComponentNamesKeepTheirOriginalValue() {
+        for (component in listOf("", "ComponentInfo{/com.app.Main}", "ComponentInfo{com.app/.Main", "ComponentInfo{com.app}")) {
+            assertEquals(component, IconPackParser.packageFromComponent(component))
+        }
+    }
+
+    @Test
+    fun currentAppListsDefaultThenUniqueExplicitAndKeywordVariants() {
+        val resources = IconPackResources(
+            appFilterMap = hashMapOf("com.example.tv" to "default_icon"),
+            allItems = listOf(
+                IconPackItem("", "com.example.tv", "default_icon"),
+                IconPackItem("", "com.example.tv", "blue_icon"),
+                IconPackItem("", "com.other", "other_icon")
+            ),
+            allDrawables = listOf("default_icon", "blue_icon", "livetv_round", "tv_other")
+        )
+
+        assertEquals(
+            listOf("default_icon", "blue_icon", "livetv_round"),
+            parser.getDrawablesForCategory("Current App", "com.example.tv", "Live TV!", resources)
+        )
+        assertTrue(parser.findAppVariants("com.example.tv", "TV", null).isEmpty())
+        assertTrue(parser.getDrawablesForCategory("Current App", "com.example.tv", null, resources).isEmpty())
+    }
 }

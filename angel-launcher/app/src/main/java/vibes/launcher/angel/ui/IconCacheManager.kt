@@ -4,14 +4,18 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import vibes.launcher.angel.MainActivity
 import vibes.launcher.angel.data.AppModel
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -50,7 +54,7 @@ class IconCacheManager(context: Context) {
         /** Cache key for an app's icon. Includes the app's last update time so updated apps never show a stale icon. */
         fun appIconKey(app: AppModel, iconPackPackage: String?, iconShape: Int, sizePx: Int, palette: String = systemPalette): String {
             val source = when {
-                app.customIconDrawable != null -> "custom_${app.customIconPack}_${app.customIconDrawable}"
+                app.customIconDrawable != null -> "custom|${app.customIconPack}|${app.customIconDrawable}"
                 app.useDefaultIcon -> "default"
                 else -> iconPackPackage ?: "default"
             }
@@ -94,6 +98,11 @@ class IconCacheManager(context: Context) {
         }
     }
 
+    fun close() {
+        generation.incrementAndGet()
+        extractionScope.cancel()
+    }
+
     private fun packageDir(packageName: String) = File(diskCacheDir, packageName)
 
     private fun getDiskFile(key: String): File {
@@ -108,16 +117,15 @@ class IconCacheManager(context: Context) {
         return memoryCache.get(key)
     }
 
-    suspend fun getFromDisk(key: String): Bitmap? = withContext(Dispatchers.IO) {
+    private fun getFromDisk(key: String, startGeneration: Long): Bitmap? {
         val file = getDiskFile(key)
-        if (file.exists()) {
-            val bitmap = BitmapFactory.decodeFile(file.absolutePath)
-            if (bitmap != null) {
-                memoryCache.put(key, bitmap)
-                return@withContext bitmap
-            }
+        if (!file.exists()) return null
+        val bitmap = BitmapFactory.decodeFile(file.absolutePath) ?: return null
+        synchronized(diskLock) {
+            if (generation.get() != startGeneration) return null
+            memoryCache.put(key, bitmap)
         }
-        null
+        return bitmap
     }
 
     suspend fun getOrExtract(
@@ -127,35 +135,40 @@ class IconCacheManager(context: Context) {
         // Tier 1: Fast memory cache check
         getFromMemory(key)?.let { return it }
 
-        var bitmap: Bitmap? = null
-        repeat(MAX_LOAD_ATTEMPTS) {
-            val startGeneration = generation.get()
-            // Tier 2: disk cache, then Tier 3: one shared extraction per key
-            bitmap = getFromDisk(key) ?: run {
-                val deferred = inFlightRequests.computeIfAbsent(key) { newExtraction(key, extractor) }
-                deferred.await()
+        return withContext(Dispatchers.IO) {
+            repeat(MAX_LOAD_ATTEMPTS) {
+                val startGeneration = synchronized(diskLock) { generation.get() }
+                val bitmap = getFromDisk(key, startGeneration) ?: run {
+                    val deferred = synchronized(diskLock) {
+                        if (generation.get() != startGeneration) return@repeat
+                        inFlightRequests[key] ?: newExtraction(key, startGeneration, extractor).also { request ->
+                            inFlightRequests[key] = request
+                            request.invokeOnCompletion { inFlightRequests.remove(key, request) }
+                        }
+                    }
+                    deferred.await()
+                }
+                if (generation.get() == startGeneration) return@withContext bitmap
             }
-            // Invalidated while loading: the result may be stale, so load again.
-            if (generation.get() == startGeneration) return bitmap
+            null
         }
-        return bitmap
     }
 
-    private fun newExtraction(key: String, extractor: suspend () -> Bitmap?): Deferred<Bitmap?> {
-        val startGeneration = generation.get()
-        // LAZY so it cannot finish (and remove itself) before computeIfAbsent has stored it.
-        val deferred = extractionScope.async(start = CoroutineStart.LAZY) {
+    private fun newExtraction(key: String, startGeneration: Long, extractor: suspend () -> Bitmap?): Deferred<Bitmap?> {
+        // Start only after the request has been registered for other callers to share.
+        return extractionScope.async(start = CoroutineStart.LAZY) {
             val bitmap = try {
                 extractor()
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 android.util.Log.w("IconCacheManager", "Icon extraction failed for $key", e)
                 null
             }
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
             if (bitmap != null) putIfCurrent(key, bitmap, startGeneration)
             bitmap
         }
-        deferred.invokeOnCompletion { inFlightRequests.remove(key, deferred) }
-        return deferred
     }
 
     private fun putIfCurrent(key: String, bitmap: Bitmap, startGeneration: Long) {

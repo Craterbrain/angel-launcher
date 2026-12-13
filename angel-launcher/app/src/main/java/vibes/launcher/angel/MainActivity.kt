@@ -35,6 +35,8 @@ import androidx.work.WorkManager
 import vibes.launcher.angel.data.AppDatabase
 import vibes.launcher.angel.data.AppListItem
 import vibes.launcher.angel.data.AppModel
+import vibes.launcher.angel.data.groupAppsByInitial
+import vibes.launcher.angel.data.sortFavorites
 import vibes.launcher.angel.data.AppRepository
 import vibes.launcher.angel.data.NwsWeatherRepository
 import vibes.launcher.angel.data.SettingsManager
@@ -100,7 +102,7 @@ class MainActivity : FragmentActivity() {
             notificationPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         }
         try {
-            startForegroundService(Intent(this, MemoryLockService::class.java))
+            ContextCompat.startForegroundService(this, Intent(this, MemoryLockService::class.java))
         } catch (e: Exception) {
             // e.g. ForegroundServiceStartNotAllowedException when started from the background
             android.util.Log.w("AngelLauncher", "Could not start MemoryLockService: ${e.message}")
@@ -194,39 +196,37 @@ class MainActivity : FragmentActivity() {
     private val pickWidgetLauncher = registerForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
     ) { result ->
-        val appWidgetId = result.data?.getIntExtra(
-            android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID,
-            android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID
-        ) ?: pendingAppWidgetId
-        
-        if (result.resultCode == RESULT_OK && appWidgetId != android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID) {
-            configureOrCompleteWidget(appWidgetId)
-        } else {
-            if (appWidgetId != android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID) {
-                try {
-                    appWidgetHost.deleteAppWidgetId(appWidgetId)
-                } catch (e: Exception) {}
+        val appWidgetId = pendingAppWidgetId
+        if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            if (result.resultCode == RESULT_OK && appWidgetManager.getAppWidgetInfo(appWidgetId) != null) {
+                configureOrCompleteWidget(appWidgetId)
+            } else {
+                discardPendingWidget()
             }
         }
-        pendingAppWidgetId = android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID
     }
 
     private val createWidgetLauncher = registerForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
     ) { result ->
-        val appWidgetId = result.data?.getIntExtra(
-            android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID,
-            android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID
-        ) ?: settingsManager.userWidgetId
-        
-        if (result.resultCode == RESULT_OK && appWidgetId != android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID) {
-            bindAndDisplayWidget(appWidgetId)
-        } else {
-            if (appWidgetId != android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID) {
-                try {
-                    appWidgetHost.deleteAppWidgetId(appWidgetId)
-                } catch (e: Exception) {}
+        val appWidgetId = pendingAppWidgetId
+        if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            if (result.resultCode == RESULT_OK) {
+                pendingAppWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+                bindAndDisplayWidget(appWidgetId)
+            } else {
+                discardPendingWidget()
             }
+        }
+    }
+
+    private fun discardPendingWidget() {
+        val appWidgetId = pendingAppWidgetId
+        pendingAppWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+        try {
+            appWidgetHost.deleteAppWidgetId(appWidgetId)
+        } catch (e: Exception) {
+            android.util.Log.w("MainActivity", "Could not delete pending widget", e)
         }
     }
 
@@ -367,7 +367,15 @@ class MainActivity : FragmentActivity() {
             } else {
                 app.launchIntent?.let { intent ->
                     val options = ActivityOptions.makeCustomAnimation(this, R.anim.launch_enter, R.anim.launch_exit)
-                    startActivity(intent, options.toBundle())
+                    try {
+                        startActivity(intent, options.toBundle())
+                    } catch (e: android.content.ActivityNotFoundException) {
+                        android.util.Log.w("MainActivity", "App activity is no longer available", e)
+                        loadApps()
+                    } catch (e: SecurityException) {
+                        android.util.Log.w("MainActivity", "App activity is no longer accessible", e)
+                        loadApps()
+                    }
                 }
             }
         }
@@ -444,15 +452,7 @@ class MainActivity : FragmentActivity() {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
             override fun afterTextChanged(s: android.text.Editable?) {
-                val query = s?.toString()?.trim()?.lowercase() ?: ""
-                if (query.isEmpty()) {
-                    searchSubtitle.text = "Recently installed"
-                    recentAppListAdapter.updateItems(recentAppsList)
-                } else {
-                    searchSubtitle.text = "Search results"
-                    val filtered = allAppsList.filter { it.displayLabel.lowercase().contains(query) }
-                    recentAppListAdapter.updateItems(filtered.map { AppListItem.App(it) })
-                }
+                updateSearchResults(s?.toString().orEmpty())
             }
         })
 
@@ -473,7 +473,7 @@ class MainActivity : FragmentActivity() {
             } catch (e: Exception) {}
         }
         if (timeTickReceiver == null) {
-            timeTickReceiver = object : BroadcastReceiver() {
+            val receiver = object : BroadcastReceiver() {
                 override fun onReceive(context: Context?, intent: Intent?) {
                     updateClockAndDate()
                 }
@@ -484,18 +484,15 @@ class MainActivity : FragmentActivity() {
                 addAction(Intent.ACTION_TIMEZONE_CHANGED)
                 addAction(WidgetUpdateWorker.ACTION_WEATHER_UPDATED)
             }
-            androidx.core.content.ContextCompat.registerReceiver(
-                this,
-                timeTickReceiver!!,
-                filter,
-                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
-            )
+            ContextCompat.registerReceiver(this, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            timeTickReceiver = receiver
         }
         updateClockAndDate()
     }
 
     override fun onStop() {
         super.onStop()
+        debouncedPackageChangeJob?.cancel()
         if (::appWidgetHost.isInitialized) {
             try {
                 appWidgetHost.stopListening()
@@ -518,9 +515,7 @@ class MainActivity : FragmentActivity() {
             } catch (e: Exception) {}
             launcherAppsCallback = null
         }
-        if (::settingsManager.isInitialized) {
-            settingsManager.destroy()
-        }
+        if (::iconCacheManager.isInitialized) iconCacheManager.close()
         super.onDestroy()
     }
 
@@ -636,32 +631,24 @@ class MainActivity : FragmentActivity() {
         debouncedPackageChangeJob = lifecycleScope.launch {
             delay(debounceMs)
             val changed = pendingPackageChanges.toList()
-            pendingPackageChanges.clear()
-            withContext(kotlinx.coroutines.NonCancellable) {
-                val iconPack = settingsManager.iconPackPackage
-                val relevant = withContext(Dispatchers.IO) {
-                    changed.filter { pkg -> pkg == iconPack || isListedOrLaunchable(pkg) }
-                }
-                // Background packages (Play Services and the like) toggle components constantly;
-                // they are not in the list, so skip the reload entirely.
-                if (relevant.isEmpty()) return@withContext
-                if (iconPack != null && iconPack in relevant) {
-                    // The icon pack itself changed: re-parse it and redraw every icon
-                    iconPackMutex.withLock { currentIconPackResources = null }
-                    iconCacheManager.clearCache()
-                    applyIconPack()
-                } else {
-                    // Only the changed apps' icons are dropped; their rows rebind because the
-                    // reloaded AppModel differs (lastUpdateTime), every other row is left alone.
-                    relevant.forEach { iconCacheManager.invalidatePackage(it) }
-                }
-                loadApps()
+            val listedPackages = allAppsList.mapTo(HashSet()) { it.packageName }
+            val iconPack = settingsManager.iconPackPackage
+            val relevant = withContext(Dispatchers.IO) {
+                changed.filter { pkg -> pkg == iconPack || pkg in listedPackages || isLaunchable(pkg) }
             }
+            if (iconPack != null && iconPack in relevant) {
+                iconPackMutex.withLock { currentIconPackResources = null }
+                iconCacheManager.clearCache()
+                applyIconPack()
+            } else {
+                relevant.forEach { iconCacheManager.invalidatePackage(it) }
+            }
+            pendingPackageChanges.removeAll(changed.toSet())
+            if (relevant.isNotEmpty()) loadApps()
         }
     }
 
-    private fun isListedOrLaunchable(packageName: String): Boolean {
-        if (allAppsList.any { it.packageName == packageName }) return true
+    private fun isLaunchable(packageName: String): Boolean {
         return try {
             getSystemService(android.content.pm.LauncherApps::class.java)
                 ?.getActivityList(packageName, android.os.Process.myUserHandle())
@@ -780,8 +767,11 @@ class MainActivity : FragmentActivity() {
         }
         if (::gestureDetector.isInitialized && gestureDetector.onTouchEvent(ev)) {
             val cancelEvent = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
-            super.dispatchTouchEvent(cancelEvent)
-            cancelEvent.recycle()
+            try {
+                super.dispatchTouchEvent(cancelEvent)
+            } finally {
+                cancelEvent.recycle()
+            }
             return true
         }
         return super.dispatchTouchEvent(ev)
@@ -1046,6 +1036,18 @@ class MainActivity : FragmentActivity() {
         recyclerView.scrollToPosition(0)
     }
 
+    private fun updateSearchResults(text: String) {
+        val query = text.trim().lowercase()
+        if (query.isEmpty()) {
+            searchSubtitle.text = "Recently installed"
+            recentAppListAdapter.updateItems(recentAppsList, useDiff = recentAppListAdapter.items.isNotEmpty())
+        } else {
+            searchSubtitle.text = "Search results"
+            val filtered = allAppsList.filter { it.displayLabel.lowercase().contains(query) }
+            recentAppListAdapter.updateItems(filtered.map { AppListItem.App(it) })
+        }
+    }
+
     private fun showSearch() {
         exitAllEditModes()
         isSearchActive = true
@@ -1062,6 +1064,7 @@ class MainActivity : FragmentActivity() {
         }
         
         searchInput.post {
+            if (!isSearchActive || isDestroyed) return@post
             searchInput.requestFocus()
             val imm = getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager
             imm.showSoftInput(searchInput, InputMethodManager.SHOW_IMPLICIT)
@@ -1216,6 +1219,14 @@ class MainActivity : FragmentActivity() {
         )
     }
 
+    private fun updateClockTimeZone() {
+        val zone = java.util.TimeZone.getDefault()
+        timeFormat12.timeZone = zone
+        timeFormat24.timeZone = zone
+        amPmFormat.timeZone = zone
+        cachedDateFormatter?.timeZone = zone
+    }
+
     private fun updateClockAndDate() {
         if (!settingsManager.showWidget) {
             headerWidget.visibility = View.GONE
@@ -1225,8 +1236,9 @@ class MainActivity : FragmentActivity() {
             headerWidget.alpha = 1f
         }
 
+        updateClockTimeZone()
         val now = java.util.Date()
-        
+
         val is24Hour = when (settingsManager.clock24Hour) {
             1 -> false
             2 -> true
@@ -1318,6 +1330,11 @@ class MainActivity : FragmentActivity() {
                             pv.visibility = View.INVISIBLE
                         }
                     }
+                } else {
+                    nameView?.text = ""
+                    iconView?.setImageDrawable(null)
+                    tempView?.text = ""
+                    precipViews.getOrNull(i)?.visibility = View.INVISIBLE
                 }
             }
         } else {
@@ -1330,7 +1347,10 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    private var weatherRefreshJob: Job? = null
+
     private fun refreshWeather(force: Boolean) {
+        weatherRefreshJob?.cancel()
         if (!settingsManager.showWeather) return
         if (!NwsWeatherRepository.hasContactEmail(this)) {
             if (settingsManager.getCachedWeatherData() == null) {
@@ -1358,7 +1378,7 @@ class MainActivity : FragmentActivity() {
             return
         }
 
-        lifecycleScope.launch(Dispatchers.IO) {
+        weatherRefreshJob = lifecycleScope.launch(Dispatchers.IO) {
             var lat = settingsManager.weatherCustomLat
             var lon = settingsManager.weatherCustomLon
             if (settingsManager.weatherUseDeviceLocation) {
@@ -1474,15 +1494,13 @@ class MainActivity : FragmentActivity() {
             iconCacheManager = iconCacheManager,
             onToggleFavorite = {
                 lifecycleScope.launch {
-                    val updatedApp = app.copy(isPinned = !app.isPinned)
-                    appRepository.updateApp(updatedApp)
+                    appRepository.updateApp(app.packageName) { isPinned = !isPinned }
                     loadApps()
                 }
             },
             onRenameApp = { customName ->
                 lifecycleScope.launch {
-                    val updatedApp = app.copy(customLabel = customName)
-                    appRepository.updateApp(updatedApp)
+                    appRepository.updateApp(app.packageName) { customLabel = customName }
                     loadApps()
                 }
             },
@@ -1493,12 +1511,11 @@ class MainActivity : FragmentActivity() {
                     iconPackResources = currentIconPackResources
                 ) { customPack, customDrawable ->
                     lifecycleScope.launch {
-                        val updatedApp = app.copy(
-                            customIconPack = customPack,
-                            customIconDrawable = customDrawable,
-                            useDefaultIcon = (customPack == "system" || customDrawable == "system")
-                        )
-                        appRepository.updateApp(updatedApp)
+                        appRepository.updateApp(app.packageName) {
+                            customIconPack = customPack
+                            customIconDrawable = customDrawable
+                            useDefaultIcon = customPack == "system" || customDrawable == "system"
+                        }
                         iconCacheManager.invalidatePackage(app.packageName)
                         loadApps()
                     }
@@ -1507,8 +1524,7 @@ class MainActivity : FragmentActivity() {
             },
             onToggleHide = {
                 lifecycleScope.launch {
-                    val updatedApp = app.copy(isHidden = !app.isHidden)
-                    appRepository.updateApp(updatedApp)
+                    appRepository.updateApp(app.packageName) { isHidden = !isHidden }
                     loadApps()
                 }
             },
@@ -1574,6 +1590,7 @@ class MainActivity : FragmentActivity() {
                 super.onSelectedChanged(viewHolder, actionState)
                 if (actionState == ItemTouchHelper.ACTION_STATE_DRAG) {
                     isDragging = true
+                    appListAdapter.cancelPendingUpdate()
                     hasMoved = false
                     viewHolder?.itemView?.animate()?.scaleX(1.04f)?.scaleY(1.04f)?.alpha(0.88f)?.setDuration(120)?.start()
                     viewHolder?.itemView?.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
@@ -1592,6 +1609,7 @@ class MainActivity : FragmentActivity() {
                         val newOrder = favoritesList.filterIsInstance<AppListItem.App>().map { it.appModel.packageName }
                         settingsManager.favoriteOrder = newOrder
                     }
+                    loadApps()
                 }
             }
         }
@@ -1806,12 +1824,18 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun launchWidgetPicker() {
+        if (pendingAppWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) return
         val appWidgetId = appWidgetHost.allocateAppWidgetId()
         pendingAppWidgetId = appWidgetId
         val pickIntent = Intent(android.appwidget.AppWidgetManager.ACTION_APPWIDGET_PICK).apply {
             putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
         }
-        pickWidgetLauncher.launch(pickIntent)
+        try {
+            pickWidgetLauncher.launch(pickIntent)
+        } catch (e: RuntimeException) {
+            discardPendingWidget()
+            android.util.Log.w("MainActivity", "Could not open widget picker", e)
+        }
     }
 
     private fun removeUserWidget(widgetId: Int) {
@@ -1829,8 +1853,14 @@ class MainActivity : FragmentActivity() {
                 component = appWidgetInfo.configure
                 putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
             }
-            createWidgetLauncher.launch(intent)
+            try {
+                createWidgetLauncher.launch(intent)
+            } catch (e: RuntimeException) {
+                discardPendingWidget()
+                android.util.Log.w("MainActivity", "Could not configure widget", e)
+            }
         } else {
+            pendingAppWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
             bindAndDisplayWidget(appWidgetId)
         }
     }
@@ -1861,45 +1891,17 @@ class MainActivity : FragmentActivity() {
             )
             
             // Build favorites list (State 0) with custom user ordering preserved
-            val savedOrder = settingsManager.favoriteOrder
-            val allFavApps = favorites.toMutableList()
-
-            val sortedFavApps = if (savedOrder.isNotEmpty()) {
-                allFavApps.sortedWith(Comparator { a, b ->
-                    val indexA = savedOrder.indexOf(a.packageName)
-                    val indexB = savedOrder.indexOf(b.packageName)
-                    when {
-                        indexA != -1 && indexB != -1 -> indexA.compareTo(indexB)
-                        indexA != -1 -> -1
-                        indexB != -1 -> 1
-                        else -> a.displayLabel.compareTo(b.displayLabel, ignoreCase = true)
-                    }
-                })
-            } else {
-                allFavApps
-            }
-            
+            val sortedFavApps = sortFavorites(favorites, settingsManager.favoriteOrder)
             favoritesList = sortedFavApps.map { AppListItem.App(it) }
             cachedFavoritesList = favoritesList
             
             // Build full alphabet list (State 1)
-            val tempFullAlphabetList = mutableListOf<AppListItem>()
-            
-            var currentLetter = ""
-            for (app in allApps) {
-                val firstChar = app.displayLabel.firstOrNull()?.uppercaseChar()?.toString() ?: "#"
-                val groupLetter = if (firstChar in "A".."Z") firstChar else "#"
-                
-                if (groupLetter != currentLetter) {
-                    currentLetter = groupLetter
-                    tempFullAlphabetList.add(AppListItem.Header(currentLetter))
-                }
-                tempFullAlphabetList.add(AppListItem.App(app))
+            fullAlphabetList = buildList {
+                addAll(groupAppsByInitial(allApps))
+                add(AppListItem.Divider)
+                add(AppListItem.App(settingsApp))
+                add(AppListItem.Header(""))
             }
-            tempFullAlphabetList.add(AppListItem.Divider)
-            tempFullAlphabetList.add(AppListItem.App(settingsApp))
-            tempFullAlphabetList.add(AppListItem.Header(""))
-            fullAlphabetList = tempFullAlphabetList
             cachedFullAlphabetList = fullAlphabetList
             
             // Set initial state using DiffUtil to prevent flicker
@@ -1918,11 +1920,7 @@ class MainActivity : FragmentActivity() {
                 .take(3)
             recentAppsList = recentApps.map { AppListItem.App(it) }
             
-            // Only update adapter if search isn't active/filtering it right now
-            val query = searchInput.text?.toString()?.trim() ?: ""
-            if (query.isEmpty()) {
-                recentAppListAdapter.updateItems(recentAppsList, useDiff = recentAppListAdapter.items.isNotEmpty())
-            }
+            updateSearchResults(searchInput.text?.toString().orEmpty())
         }
     }
 }

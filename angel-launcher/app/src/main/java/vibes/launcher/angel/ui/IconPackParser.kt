@@ -52,6 +52,9 @@ class IconPackParser {
         private val COMPONENT_REGEX = Regex("ComponentInfo\\{([^/]+)/.*\\}")
         private val SANITIZE_REGEX = Regex("[^a-z0-9]")
 
+        internal fun packageFromComponent(component: String): String =
+            COMPONENT_REGEX.find(component)?.groupValues?.get(1) ?: component
+
         val CATEGORY_KEYWORDS = mapOf(
             "Browser" to listOf("browser", "chrome", "firefox", "opera", "edge", "web", "safari", "brave", "duckduckgo", "internet"),
             "Camera" to listOf("camera", "cam", "photo", "lens", "gcam", "recorder", "record"),
@@ -120,8 +123,7 @@ class IconPackParser {
                                     val component = parser.getAttributeValue(null, "component")
                                     val drawable = parser.getAttributeValue(null, "drawable")
                                     if (component != null && drawable != null) {
-                                        val matchResult = COMPONENT_REGEX.find(component)
-                                        val pkg = matchResult?.groups?.get(1)?.value ?: component
+                                        val pkg = packageFromComponent(component)
                                         map[pkg] = drawable
                                         allItems.add(IconPackItem(component, pkg, drawable))
                                         drawablesSet.add(drawable)

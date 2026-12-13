@@ -76,10 +76,12 @@ class AppRepository(context: Context, private val appDao: AppDao) {
         appDao.getAll()
     }
 
-    /** Inserts all entities atomically. */
-    suspend fun insertAll(entities: List<AppEntity>) = withContext(Dispatchers.IO) {
+    /** Restores the exported app settings in one transaction. */
+    suspend fun replaceAll(entities: List<AppEntity>, applyPreferences: () -> Unit) = withContext(Dispatchers.IO) {
         AppDatabase.getDatabase(context).runInTransaction {
+            appDao.deleteAll()
             for (entity in entities) appDao.insertApp(entity)
+            applyPreferences()
         }
     }
 
@@ -87,16 +89,12 @@ class AppRepository(context: Context, private val appDao: AppDao) {
         appDao.deleteApp(packageName)
     }
 
-    suspend fun updateApp(appModel: AppModel) = withContext(Dispatchers.IO) {
-        appDao.insertApp(vibes.launcher.angel.data.AppEntity(
-            appModel.packageName,
-            appModel.isHidden,
-            appModel.isPinned,
-            appModel.useDefaultIcon,
-            appModel.customIconPack,
-            appModel.customIconDrawable,
-            appModel.customLabel
-        ))
+    suspend fun updateApp(packageName: String, update: AppEntity.() -> Unit) = withContext(Dispatchers.IO) {
+        AppDatabase.getDatabase(context).runInTransaction {
+            val entity = appDao.getApp(packageName) ?: AppEntity(packageName, false, false, false, null, null, null)
+            entity.update()
+            appDao.insertApp(entity)
+        }
     }
 
     suspend fun getHiddenApps(): List<AppModel> = withContext(Dispatchers.IO) {
@@ -104,35 +102,11 @@ class AppRepository(context: Context, private val appDao: AppDao) {
     }
 
     suspend fun unhideApp(packageName: String) = withContext(Dispatchers.IO) {
-        val entity = appDao.getAll().firstOrNull { it.packageName == packageName }
-        if (entity != null) {
-            appDao.insertApp(vibes.launcher.angel.data.AppEntity(
-                entity.packageName,
-                false,
-                entity.isPinned,
-                entity.useDefaultIcon,
-                entity.customIconPack,
-                entity.customIconDrawable,
-                entity.customLabel
-            ))
-        }
+        appDao.unhideApp(packageName)
     }
 
     suspend fun unhideAllApps() = withContext(Dispatchers.IO) {
-        val all = appDao.getAll()
-        for (entity in all) {
-            if (entity.isHidden) {
-                appDao.insertApp(vibes.launcher.angel.data.AppEntity(
-                    entity.packageName,
-                    false,
-                    entity.isPinned,
-                    entity.useDefaultIcon,
-                    entity.customIconPack,
-                    entity.customIconDrawable,
-                    entity.customLabel
-                ))
-            }
-        }
+        appDao.unhideAllApps()
     }
 
     private companion object {

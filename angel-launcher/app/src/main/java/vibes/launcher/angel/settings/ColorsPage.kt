@@ -87,11 +87,13 @@ private val PRESETS = listOf(
     "Red" to 0xFFE53935.toInt(), "Purple" to 0xFF8E24AA.toInt(),
 )
 
-private fun hex(color: Int) = String.format(Locale.US, "#%06X", 0xFFFFFF and color)
+internal fun hex(color: Int) = String.format(Locale.US, "#%06X", 0xFFFFFF and color)
 
 /** "#1a2b3c" or "1a2b3c" as an opaque color; null while it is not one yet. */
 internal fun parseHex(text: String): Int? =
-    text.trim().removePrefix("#").takeIf { it.length == 6 }?.toIntOrNull(16)?.let { it or 0xFF000000.toInt() }
+    text.trim().removePrefix("#")
+        .takeIf { it.length == 6 && it.all { digit -> digit in '0'..'9' || digit in 'a'..'f' || digit in 'A'..'F' } }
+        ?.toInt(16)?.let { it or 0xFF000000.toInt() }
 
 @Composable
 fun ColorsPage(settings: SettingsManager) {

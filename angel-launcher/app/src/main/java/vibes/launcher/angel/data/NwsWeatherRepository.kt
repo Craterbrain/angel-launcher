@@ -15,7 +15,6 @@ import org.json.JSONObject
 import java.io.IOException
 import java.util.Locale
 import java.util.concurrent.TimeUnit
-import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
 data class DailyForecast(
@@ -110,10 +109,80 @@ class NwsWeatherRepository(private val context: Context) {
                 lower.contains("rain") || lower.contains("shower") || lower.contains("drizzle") -> "🌧"
                 lower.contains("fog") || lower.contains("haze") || lower.contains("mist") || lower.contains("smoke") -> "🌫"
                 lower.contains("wind") || lower.contains("breezy") || lower.contains("gusty") -> "💨"
-                lower.contains("mostly cloudy") || lower.contains("overcast") || lower.contains("cloudy") -> "☁"
                 lower.contains("partly cloudy") || lower.contains("partly sunny") -> if (isDaytime) "⛅" else "☁"
+                lower.contains("mostly cloudy") || lower.contains("overcast") || lower.contains("cloudy") -> "☁"
                 lower.contains("clear") || lower.contains("sunny") || lower.contains("fair") -> if (isDaytime) "☀" else "🌙"
                 else -> if (isDaytime) "☀" else "🌙"
+            }
+        }
+
+        internal fun processPeriodsToDaily(periods: List<NwsPeriod>): List<DailyForecast> {
+            val dailyList = mutableListOf<DailyForecast>()
+            var idx = 0
+
+            while (idx < periods.size && dailyList.size < 5) {
+                val p1 = periods[idx]
+                val isDay = p1.isDaytime
+                val dayNameFormatted = formatDayName(p1.name, dailyList.isEmpty())
+
+                var high = p1.temperature
+                var low = p1.temperature
+                val condition = p1.shortForecast
+                var precip = p1.precipChance
+
+                if (idx + 1 < periods.size) {
+                    val p2 = periods[idx + 1]
+                    if (isDay && !p2.isDaytime) {
+                        // p1 is Day, p2 is Night — consume both
+                        high = p1.temperature
+                        low = p2.temperature
+                        precip = maxOfNullable(precip, p2.precipChance)
+                        idx += 2
+                    } else {
+                        idx += 1
+                    }
+                } else {
+                    idx += 1
+                }
+
+                if (low > high) {
+                    val temp = high
+                    high = low
+                    low = temp
+                }
+
+                val emoji = getConditionEmoji(condition, isDay)
+                dailyList.add(
+                    DailyForecast(
+                        dayName = dayNameFormatted,
+                        conditionEmoji = emoji,
+                        highTemp = high,
+                        lowTemp = low,
+                        shortForecast = condition,
+                        precipChance = precip
+                    )
+                )
+            }
+
+            return dailyList
+        }
+
+        private fun maxOfNullable(a: Int?, b: Int?): Int? = if (a == null) b else if (b == null) a else maxOf(a, b)
+
+        private fun formatDayName(rawName: String, isFirst: Boolean): String {
+            val lower = rawName.lowercase(Locale.US)
+            if (isFirst || lower.contains("today") || lower.contains("this afternoon") || lower.contains("tonight")) {
+                return "Today"
+            }
+            return when {
+                lower.startsWith("mon") -> "Mon"
+                lower.startsWith("tue") -> "Tue"
+                lower.startsWith("wed") -> "Wed"
+                lower.startsWith("thu") -> "Thu"
+                lower.startsWith("fri") -> "Fri"
+                lower.startsWith("sat") -> "Sat"
+                lower.startsWith("sun") -> "Sun"
+                else -> rawName.take(3)
             }
         }
 
@@ -198,7 +267,7 @@ class NwsWeatherRepository(private val context: Context) {
         cont.invokeOnCancellation { cancel() }
         enqueue(object : Callback {
             override fun onResponse(call: Call, response: Response) {
-                if (cont.isActive) cont.resume(response) else response.close()
+                cont.resume(response) { _, undeliveredResponse, _ -> undeliveredResponse.close() }
             }
 
             override fun onFailure(call: Call, e: IOException) {
@@ -225,18 +294,12 @@ class NwsWeatherRepository(private val context: Context) {
         val lonStr = String.format(Locale.US, "%.4f", lon)
         val url = "https://api.weather.gov/points/$latStr,$lonStr"
 
-        val request = newRequest(url)
-
         try {
-            val response = executeWithRetry(request)
-            if (!response.isSuccessful) {
-                val code = response.code
-                response.close()
-                return@withContext Result.failure(NwsHttpException(code))
+            val request = newRequest(url)
+            val body = executeWithRetry(request).use { response ->
+                if (!response.isSuccessful) return@withContext Result.failure(NwsHttpException(response.code))
+                response.body?.string()
             }
-
-            // Use response.use{} to ensure body is always closed
-            val body = response.use { it.body?.string() }
                 ?: return@withContext Result.failure(Exception("Empty gridpoint response"))
             val json = JSONObject(body)
             val properties = json.optJSONObject("properties") ?: return@withContext Result.failure(Exception("Missing properties in gridpoint"))
@@ -266,18 +329,12 @@ class NwsWeatherRepository(private val context: Context) {
     }
 
     suspend fun fetchForecast(forecastUrl: String): Result<List<NwsPeriod>> = withContext(Dispatchers.IO) {
-        val request = newRequest(forecastUrl)
-
         try {
-            val response = executeWithRetry(request)
-            if (!response.isSuccessful) {
-                val code = response.code
-                response.close()
-                return@withContext Result.failure(NwsHttpException(code))
+            val request = newRequest(forecastUrl)
+            val body = executeWithRetry(request).use { response ->
+                if (!response.isSuccessful) return@withContext Result.failure(NwsHttpException(response.code))
+                response.body?.string()
             }
-
-            // Use response.use{} to ensure body is always closed
-            val body = response.use { it.body?.string() }
                 ?: return@withContext Result.failure(Exception("Empty forecast body"))
 
             val json = JSONObject(body)
@@ -311,65 +368,6 @@ class NwsWeatherRepository(private val context: Context) {
         }
     }
 
-    private fun processPeriodsToDaily(periods: List<NwsPeriod>): List<DailyForecast> {
-        val dailyList = mutableListOf<DailyForecast>()
-        var idx = 0
-
-        while (idx < periods.size && dailyList.size < 5) {
-            val p1 = periods[idx]
-            val isDay = p1.isDaytime
-            val dayNameFormatted = formatDayName(p1.name, dailyList.isEmpty())
-
-            var high = p1.temperature
-            var low = p1.temperature
-            var condition = p1.shortForecast
-            var precip = p1.precipChance
-
-            if (idx + 1 < periods.size) {
-                val p2 = periods[idx + 1]
-                if (isDay && !p2.isDaytime) {
-                    // p1 is Day, p2 is Night — consume both
-                    high = p1.temperature
-                    low = p2.temperature
-                    precip = maxOfNullable(precip, p2.precipChance)
-                    idx += 2
-                } else if (!isDay && p2.isDaytime) {
-                    // p1 is Night, p2 is next Day — consume both to avoid duplicate day
-                    low = p1.temperature
-                    high = p2.temperature
-                    precip = maxOfNullable(precip, p2.precipChance)
-                    idx += 2
-                } else {
-                    idx += 1
-                }
-            } else {
-                idx += 1
-            }
-
-            if (low > high) {
-                val temp = high
-                high = low
-                low = temp
-            }
-
-            val emoji = getConditionEmoji(condition, isDay)
-            dailyList.add(
-                DailyForecast(
-                    dayName = dayNameFormatted,
-                    conditionEmoji = emoji,
-                    highTemp = high,
-                    lowTemp = low,
-                    shortForecast = condition,
-                    precipChance = precip
-                )
-            )
-        }
-
-        return dailyList
-    }
-
-    private fun maxOfNullable(a: Int?, b: Int?): Int? = if (a == null) b else if (b == null) a else maxOf(a, b)
-
     // --- Latest station observation (real current temperature, feels-like, wind) ---
 
     private fun stationIds(stationsUrl: String): List<String> {
@@ -384,12 +382,10 @@ class NwsWeatherRepository(private val context: Context) {
     private suspend fun fetchStationIds(stationsUrl: String): List<String> {
         val cached = stationIds(stationsUrl)
         if (cached.isNotEmpty()) return cached
-        val response = executeWithRetry(newRequest(stationsUrl))
-        if (!response.isSuccessful) {
-            response.close()
-            return emptyList()
-        }
-        val body = response.use { it.body?.string() } ?: return emptyList()
+        val body = executeWithRetry(newRequest(stationsUrl)).use { response ->
+            if (!response.isSuccessful) return emptyList()
+            response.body?.string()
+        } ?: return emptyList()
         val features = JSONObject(body).optJSONArray("features") ?: return emptyList()
         val ids = (0 until minOf(features.length(), 3)).mapNotNull {
             features.getJSONObject(it).optJSONObject("properties")?.optString("stationIdentifier")?.ifEmpty { null }
@@ -406,12 +402,9 @@ class NwsWeatherRepository(private val context: Context) {
         if (stationsUrl == null) return@withContext null
         try {
             for (id in fetchStationIds(stationsUrl)) {
-                val response = executeWithRetry(newRequest("https://api.weather.gov/stations/$id/observations/latest"))
-                if (!response.isSuccessful) {
-                    response.close()
-                    continue
-                }
-                val body = response.use { it.body?.string() } ?: continue
+                val body = executeWithRetry(newRequest("https://api.weather.gov/stations/$id/observations/latest")).use { response ->
+                    if (response.isSuccessful) response.body?.string() else null
+                } ?: continue
                 val props = JSONObject(body).optJSONObject("properties") ?: continue
 
                 val stamp = props.optString("timestamp")
@@ -420,18 +413,18 @@ class NwsWeatherRepository(private val context: Context) {
                 }.getOrNull()
                 if (ageMs == null || ageMs > OBSERVATION_MAX_AGE_MS) continue
 
-                val tempC = props.optJSONObject("temperature")?.takeIf { !it.isNull("value") }?.optDouble("value") ?: continue
+                val tempC = props.optJSONObject("temperature")?.takeIf { !it.isNull("value") }?.optDouble("value")?.takeIf { it.isFinite() } ?: continue
                 val tempF = Math.round(tempC * 9.0 / 5.0 + 32.0).toInt()
 
                 val feelsC = listOf("heatIndex", "windChill").firstNotNullOfOrNull { key ->
-                    props.optJSONObject(key)?.takeIf { !it.isNull("value") }?.optDouble("value")
+                    props.optJSONObject(key)?.takeIf { !it.isNull("value") }?.optDouble("value")?.takeIf { it.isFinite() }
                 }
                 val feelsF = feelsC?.let { Math.round(it * 9.0 / 5.0 + 32.0).toInt() }
                     ?.takeIf { Math.abs(it - tempF) >= 2 }
 
                 val wind = props.optJSONObject("windSpeed")?.takeIf { !it.isNull("value") }
                 val windMph = wind?.let {
-                    val v = it.optDouble("value")
+                    val v = it.optDouble("value").takeIf { it.isFinite() } ?: return@let null
                     val factor = if (it.optString("unitCode").contains("m_s-1")) 2.23694 else 0.621371
                     Math.round(v * factor).toInt()
                 }
@@ -445,20 +438,4 @@ class NwsWeatherRepository(private val context: Context) {
         }
     }
 
-    private fun formatDayName(rawName: String, isFirst: Boolean): String {
-        val lower = rawName.lowercase(Locale.US)
-        if (isFirst || lower.contains("today") || lower.contains("this afternoon") || lower.contains("tonight")) {
-            return "Today"
-        }
-        return when {
-            lower.startsWith("mon") -> "Mon"
-            lower.startsWith("tue") -> "Tue"
-            lower.startsWith("wed") -> "Wed"
-            lower.startsWith("thu") -> "Thu"
-            lower.startsWith("fri") -> "Fri"
-            lower.startsWith("sat") -> "Sat"
-            lower.startsWith("sun") -> "Sun"
-            else -> rawName.take(3)
-        }
-    }
 }

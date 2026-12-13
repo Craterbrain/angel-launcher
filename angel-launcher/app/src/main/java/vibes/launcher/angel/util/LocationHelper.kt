@@ -9,6 +9,7 @@ import android.location.Location
 import android.location.LocationManager
 import android.os.Build
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -93,19 +94,19 @@ object LocationHelper {
                             else -> LocationManager.PASSIVE_PROVIDER
                         }
 
-                        locationManager.getCurrentLocation(
-                            provider,
-                            signal,
-                            context.mainExecutor
-                        ) { location ->
-                            if (continuation.isActive) {
+                        try {
+                            locationManager.getCurrentLocation(provider, signal, context.mainExecutor) { location ->
                                 continuation.resume(location)
                             }
+                        } catch (e: SecurityException) {
+                            continuation.resume(null)
                         }
                     }
                     if (freshLocation != null) return@withContext freshLocation
+                } catch (e: CancellationException) {
+                    throw e
                 } catch (e: Exception) {
-                    // Fallback to lastKnown
+                    // Fall back to the last known location.
                 }
             }
         }
@@ -122,11 +123,16 @@ object LocationHelper {
             if (Geocoder.isPresent()) {
                 val geocoder = Geocoder(context, Locale.US)
                 val addresses: List<Address>? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    // suspendCancellableCoroutine is coroutine-friendly and doesn't block the IO thread pool
-                    suspendCancellableCoroutine { cont ->
-                        geocoder.getFromLocationName(trimmed, 5) { list ->
-                            if (cont.isActive) cont.resume(list)
-                        }
+                    suspendCancellableCoroutine { continuation ->
+                        geocoder.getFromLocationName(trimmed, 5, object : Geocoder.GeocodeListener {
+                            override fun onGeocode(addresses: MutableList<Address>) {
+                                continuation.resume(addresses)
+                            }
+
+                            override fun onError(errorMessage: String?) {
+                                continuation.resume(emptyList())
+                            }
+                        })
                     }
                 } else {
                     @Suppress("DEPRECATION")
@@ -135,6 +141,7 @@ object LocationHelper {
 
                 if (!addresses.isNullOrEmpty()) {
                     for (addr in addresses) {
+                        if (!addr.hasLatitude() || !addr.hasLongitude()) continue
                         val city = addr.locality ?: addr.subAdminArea ?: addr.featureName ?: trimmed
                         val state = addr.adminArea ?: ""
                         val country = addr.countryCode ?: ""
@@ -158,8 +165,10 @@ object LocationHelper {
                     }
                 }
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
-            // Geocoder exception fallback
+            // Keep the results collected so far if the geocoder fails.
         }
 
         results

@@ -24,8 +24,12 @@ import app.plait.design.PlaitSpinner
 import app.plait.design.PlaitTextField
 import app.plait.design.SettingsRow
 import app.plait.design.SwitchRow
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import vibes.launcher.angel.data.NwsWeatherRepository
 import vibes.launcher.angel.data.SettingsManager
 import vibes.launcher.angel.util.LocationHelper
@@ -48,30 +52,39 @@ fun WeatherPage(settings: SettingsManager) {
     var problem by remember { mutableStateOf<String?>(null) }
     var pickIcons by remember { mutableStateOf(false) }
     var iconPack by remember { mutableStateOf(settings.weatherIconPackPackage) }
-    val iconPacks = remember { WeatherIconHelper.getAvailableWeatherIconPacks(context) }
-
-    fun update(lat: Double, lon: Double) {
-        if (updating) return
-        updating = true
-        problem = null
-        scope.launch {
-            try {
-                NwsWeatherRepository(context).getWeatherData(lat, lon)
-                    .onSuccess { settings.saveCachedWeatherData(it); now = it }
-                    .onFailure { problem = it.message ?: "No answer" }
-            } finally {
-                updating = false
-            }
-        }
+    val iconPacks by androidx.compose.runtime.produceState(emptyList(), context) {
+        value = withContext(Dispatchers.IO) { WeatherIconHelper.getAvailableWeatherIconPacks(context) }
     }
+
+    var updateJob by remember { mutableStateOf<Job?>(null) }
 
     /** Device location (after the permission), or the chosen place. */
     fun updateHere() {
-        val here = if (device) LocationHelper.getLastKnownLocation(context) else null
-        val lat = here?.latitude ?: settings.weatherCustomLat
-        val lon = here?.longitude ?: settings.weatherCustomLon
-        if (lat == 0.0 && lon == 0.0) problem = if (device) "This device's location is not known yet" else "Choose a place first"
-        else update(lat, lon)
+        updateJob?.cancel()
+        updating = true
+        problem = null
+        val useDevice = device
+        scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                val here = if (useDevice) withContext(Dispatchers.IO) {
+                    LocationHelper.getLastKnownLocation(context)
+                } else null
+                val lat = here?.latitude ?: settings.weatherCustomLat
+                val lon = here?.longitude ?: settings.weatherCustomLon
+                if (lat == 0.0 && lon == 0.0) {
+                    problem = if (useDevice) "This device's location is not known yet" else "Choose a place first"
+                } else {
+                    NwsWeatherRepository(context).getWeatherData(lat, lon)
+                        .onSuccess { settings.saveCachedWeatherData(it); now = it }
+                        .onFailure { problem = it.message ?: "No answer" }
+                }
+            } finally {
+                if (updateJob === coroutineContext[Job]) updating = false
+            }
+        }.also { job ->
+            updateJob = job
+            job.start()
+        }
     }
 
     fun useDevice() {
@@ -108,7 +121,11 @@ fun WeatherPage(settings: SettingsManager) {
                 }, radio = true, subtitle = if (LocationHelper.hasLocationPermission(context)) null else "Asks for your location")
             }
             row {
-                PlaitChoiceRow("A place you choose", !device, { device = false; settings.weatherUseDeviceLocation = false }, radio = true,
+                PlaitChoiceRow("A place you choose", !device, {
+                    if (device) updateJob?.cancel()
+                    device = false
+                    settings.weatherUseDeviceLocation = false
+                }, radio = true,
                     subtitle = place)
             }
         }
@@ -127,7 +144,7 @@ fun WeatherPage(settings: SettingsManager) {
                                 settings.weatherCustomLon = result.longitude
                                 place = placeName(settings)
                                 query = ""
-                                update(result.latitude, result.longitude)
+                                updateHere()
                             })
                         }
                     }

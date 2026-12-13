@@ -117,6 +117,7 @@ object WallpaperContrast {
     /** The last reading's samples (screen layout, sRGB), kept for a tint-only change. Worker thread only. */
     private var samples: IntArray? = null
     private var sampleRows = 0
+    private var workerPlain: Map? = null
 
     fun register(v: ContrastAware) { views += v }
     fun unregister(v: ContrastAware) { views -= v }
@@ -150,9 +151,11 @@ object WallpaperContrast {
     private fun key(context: Context): String {
         val wm = WallpaperManager.getInstance(context)
         val id = runCatching { wm.getWallpaperId(WallpaperManager.FLAG_SYSTEM) }.getOrDefault(-1)
-        val colors = runCatching { wm.getWallpaperColors(WallpaperManager.FLAG_SYSTEM) }.getOrNull()?.let { c ->
-            listOfNotNull(c.primaryColor, c.secondaryColor, c.tertiaryColor).joinToString(",") { Integer.toHexString(it.toArgb()) }
-        }
+        val colors = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            runCatching { wm.getWallpaperColors(WallpaperManager.FLAG_SYSTEM) }.getOrNull()?.let { c ->
+                listOfNotNull(c.primaryColor, c.secondaryColor, c.tertiaryColor).joinToString(",") { Integer.toHexString(it.toArgb()) }
+            }
+        } else null
         val (w, h) = screenSize(context)
         return "$id|$colors|${w}x$h|${rtl(context)}|${canRead(context)}"
     }
@@ -167,24 +170,31 @@ object WallpaperContrast {
         val key = key(app)
         val t = tint ?: madeWithTint
         if (key == madeFor && t == madeWithTint) return
-        // The last start's maps straight away, so text does not start in the wrong colours while the wallpaper is read
-        if (plain == null) load(app, key)?.let { (a, b) -> plain = a; withTint = b; worker.execute { a.prepare(); b.prepare() }; redrawAll() }
+        val readSavedMaps = madeFor == null
         val wallpaperChanged = key != madeFor
         madeFor = key
         madeWithTint = t
         val mine = ++generation
+        val storedKey = "$key|$t"
         worker.execute {
             val started = android.os.SystemClock.elapsedRealtime()
-            val a: Map
-            val b: Map
-            if (wallpaperChanged || samples == null) {
-                read(app)
-                a = map(app, 0)
-                b = if (t ushr 24 == 0) a else map(app, t)
-            } else {
-                a = plain ?: map(app, 0)
-                b = if (t ushr 24 == 0) a else map(app, t)
+            if (readSavedMaps) {
+                load(app, storedKey)?.let { (a, b) ->
+                    a.prepare(); b.prepare()
+                    main.post {
+                        if (mine != generation) return@post
+                        plain = a; withTint = b
+                        redrawAll()
+                    }
+                }
             }
+            val a = if (wallpaperChanged || workerPlain == null) {
+                read(app)
+                map(app, 0).also { workerPlain = it }
+            } else {
+                checkNotNull(workerPlain)
+            }
+            val b = if (t ushr 24 == 0) a else map(app, t)
             a.prepare(); b.prepare()
             if (android.util.Log.isLoggable(TAG, android.util.Log.DEBUG)) android.util.Log.d(TAG,
                 "${if (wallpaperChanged) "read the wallpaper" else "new tint"} in ${android.os.SystemClock.elapsedRealtime() - started} ms")
@@ -192,7 +202,7 @@ object WallpaperContrast {
                 if (mine != generation) return@post
                 plain = a; withTint = b
                 redrawAll()
-                worker.execute { save(app, a, b, key) }
+                worker.execute { save(app, a, b, storedKey) }
             }
         }
     }
@@ -205,9 +215,11 @@ object WallpaperContrast {
         app.registerReceiver(object : BroadcastReceiver() {
             override fun onReceive(c: Context, intent: Intent) { main.post(again) }
         }, @Suppress("DEPRECATION") IntentFilter(Intent.ACTION_WALLPAPER_CHANGED))
-        WallpaperManager.getInstance(app).addOnColorsChangedListener({ _, which ->
-            if (which and WallpaperManager.FLAG_SYSTEM != 0) main.post(again)
-        }, main)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            WallpaperManager.getInstance(app).addOnColorsChangedListener({ _, which ->
+                if (which and WallpaperManager.FLAG_SYSTEM != 0) main.post(again)
+            }, main)
+        }
     }
 
     // ---------------------------------------------------------------- reading (worker thread)
@@ -294,6 +306,7 @@ object WallpaperContrast {
 
     /** Without the pixels: the wallpaper's own light/dark hint, or its main colour under a strong tint. */
     private fun hintDark(context: Context, tint: Int): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) return false
         val c: WallpaperColors = runCatching { WallpaperManager.getInstance(context).getWallpaperColors(WallpaperManager.FLAG_SYSTEM) }
             .getOrNull() ?: return false
         if (Build.VERSION.SDK_INT >= 31 && (tint ushr 24) < 0x40) return c.colorHints and WallpaperColors.HINT_SUPPORTS_DARK_TEXT == 0
@@ -363,12 +376,7 @@ object WallpaperContrast {
                 out.writeInt(m.width); out.writeInt(m.height); out.writeBoolean(m.wholeScreenDark)
                 val f = m.field
                 out.writeBoolean(f != null)
-                if (f != null) {
-                    out.writeInt(f.columns); out.writeInt(f.rows); out.writeFloat(f.cell)
-                    for (k in f.darkness.indices) {
-                        out.writeFloat(f.darkness[k]); out.writeByte(f.kind[k].toInt()); out.writeFloat(f.lo[k]); out.writeFloat(f.hi[k])
-                    }
-                }
+                if (f != null) out.writeContrastField(f)
             }
         }
     }
@@ -379,12 +387,7 @@ object WallpaperContrast {
             if (input.readInt() != VERSION || input.readUTF() != key) return null
             fun one(): Map {
                 val mw = input.readInt(); val mh = input.readInt(); val dark = input.readBoolean()
-                val field = if (!input.readBoolean()) null else {
-                    val c = input.readInt(); val r = input.readInt(); val cell = input.readFloat()
-                    val d = FloatArray(c * r); val k = ByteArray(c * r); val lo = FloatArray(c * r); val hi = FloatArray(c * r)
-                    for (i in 0 until c * r) { d[i] = input.readFloat(); k[i] = input.readByte(); lo[i] = input.readFloat(); hi[i] = input.readFloat() }
-                    ContrastField(c, r, cell, d, k, lo, hi)
-                }
+                val field = if (input.readBoolean()) input.readContrastField() else null
                 return Map(field, dark, mw, mh)
             }
             one() to one()

@@ -1,5 +1,6 @@
 package vibes.launcher.angel.contrast
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
@@ -131,6 +132,8 @@ class ContrastTextView @JvmOverloads constructor(context: Context, attrs: Attrib
         }
     }
 
+    // This is one text pass inside onDraw. Calling draw would start the entire view draw again.
+    @SuppressLint("WrongCall")
     private fun drawAs(canvas: Canvas, light: Boolean, halo: Boolean) {
         val alpha = Color.alpha(chosenColor)
         val r = HALO_RADIUS * resources.displayMetrics.density

@@ -2,7 +2,6 @@ package vibes.launcher.angel.data
 
 import android.content.Context
 import android.content.SharedPreferences
-import java.util.concurrent.ConcurrentHashMap
 
 data class UserWidgetConfig(
     val widgetId: Int,
@@ -44,142 +43,51 @@ class SettingsManager(private val context: Context) {
         return if (isDarkThemeActive()) 0.80f else 0.90f
     }
 
-    private val memCache = ConcurrentHashMap<String, Any>()
-    private val NULL_SENTINEL = Any()
-
-    private val prefChangeListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-        if (key != null) {
-            memCache.remove(key)
-        } else {
-            memCache.clear()
-        }
-    }
-
-    init {
-        prefs.registerOnSharedPreferenceChangeListener(prefChangeListener)
-    }
-
-    fun destroy() {
-        prefs.unregisterOnSharedPreferenceChangeListener(prefChangeListener)
-    }
-
-    private fun getCachedInt(key: String, default: Int): Int {
-        val cached = memCache[key]
-        if (cached is Int) return cached
-        val value = prefs.getInt(key, default)
-        memCache[key] = value
-        return value
-    }
-
-    private fun setCachedInt(key: String, value: Int) {
-        memCache[key] = value
-        prefs.edit().putInt(key, value).apply()
-    }
-
-    private fun getCachedFloat(key: String, default: Float): Float {
-        val cached = memCache[key]
-        if (cached is Float) return cached
-        val value = prefs.getFloat(key, default)
-        memCache[key] = value
-        return value
-    }
-
-    private fun setCachedFloat(key: String, value: Float) {
-        memCache[key] = value
-        prefs.edit().putFloat(key, value).apply()
-    }
-
-    private fun getCachedBoolean(key: String, default: Boolean): Boolean {
-        val cached = memCache[key]
-        if (cached is Boolean) return cached
-        val value = prefs.getBoolean(key, default)
-        memCache[key] = value
-        return value
-    }
-
-    private fun setCachedBoolean(key: String, value: Boolean) {
-        memCache[key] = value
-        prefs.edit().putBoolean(key, value).apply()
-    }
-
-    private fun getCachedString(key: String, default: String?): String? {
-        val cached = memCache[key]
-        if (cached != null) {
-            return if (cached === NULL_SENTINEL) null else cached as String
-        }
-        val value = prefs.getString(key, default)
-        memCache[key] = value ?: NULL_SENTINEL
-        return value
-    }
-
-    private fun setCachedString(key: String, value: String?) {
-        if (value != null) {
-            memCache[key] = value
-            prefs.edit().putString(key, value).apply()
-        } else {
-            memCache[key] = NULL_SENTINEL
-            prefs.edit().remove(key).apply()
-        }
-    }
-
-    private fun getCachedLong(key: String, default: Long): Long {
-        val cached = memCache[key]
-        if (cached is Long) return cached
-        val value = prefs.getLong(key, default)
-        memCache[key] = value
-        return value
-    }
-
-    private fun setCachedLong(key: String, value: Long) {
-        memCache[key] = value
-        prefs.edit().putLong(key, value).apply()
-    }
-
     var globalScale: Float
-        get() = getCachedFloat("global_scale", 0.75f)
-        set(value) = setCachedFloat("global_scale", value)
+        get() = prefs.getFloat("global_scale", 0.75f)
+        set(value) = prefs.edit().putFloat("global_scale", value).apply()
 
     var iconScale: Float
-        get() = getCachedFloat("icon_scale", 1.0f)
-        set(value) = setCachedFloat("icon_scale", value)
+        get() = prefs.getFloat("icon_scale", 1.0f)
+        set(value) = prefs.edit().putFloat("icon_scale", value).apply()
 
     var textScale: Float
-        get() = getCachedFloat("text_scale", 1.0f)
-        set(value) = setCachedFloat("text_scale", value)
+        get() = prefs.getFloat("text_scale", 1.0f)
+        set(value) = prefs.edit().putFloat("text_scale", value).apply()
 
     var themeMode: Int // 0 = System, 1 = Light, 2 = Dark
-        get() = getCachedInt("theme_mode", 0)
-        set(value) = setCachedInt("theme_mode", value)
+        get() = prefs.getInt("theme_mode", 0)
+        set(value) = prefs.edit().putInt("theme_mode", value).apply()
 
     /** Text over the wallpaper is light on its dark parts and dark on its light parts (see contrast/WallpaperContrast). */
     var autoTextContrast: Boolean
-        get() = getCachedBoolean("auto_text_contrast", true)
-        set(value) = setCachedBoolean("auto_text_contrast", value)
+        get() = prefs.getBoolean("auto_text_contrast", true)
+        set(value) = prefs.edit().putBoolean("auto_text_contrast", value).apply()
 
     var navBarThemeMode: Int // 0 = Transparent, 1 = Monet Secondary
-        get() = getCachedInt("nav_bar_theme_mode", 0)
-        set(value) = setCachedInt("nav_bar_theme_mode", value)
+        get() = prefs.getInt("nav_bar_theme_mode", 0)
+        set(value) = prefs.edit().putInt("nav_bar_theme_mode", value).apply()
 
     var iconPackPackage: String?
-        get() = getCachedString("icon_pack_package", null)
-        set(value) = setCachedString("icon_pack_package", value)
+        get() = prefs.getString("icon_pack_package", null)
+        set(value) = prefs.edit().putString("icon_pack_package", value).apply()
 
     var weatherIconPackPackage: String?
-        get() = getCachedString("weather_icon_pack_package", null)
-        set(value) = setCachedString("weather_icon_pack_package", value)
+        get() = prefs.getString("weather_icon_pack_package", null)
+        set(value) = prefs.edit().putString("weather_icon_pack_package", value).apply()
 
     var iconShape: Int // 0 = System/Default, 1 = Circle, 2 = Squircle, 3 = Rounded Square, 4 = Teardrop, 5 = Hexagon
-        get() = getCachedInt("icon_shape", SHAPE_SYSTEM)
-        set(value) = setCachedInt("icon_shape", value)
+        get() = prefs.getInt("icon_shape", SHAPE_SYSTEM)
+        set(value) = prefs.edit().putInt("icon_shape", value).apply()
 
     var favoriteOrder: List<String>
-        get() = getCachedString("favorite_order", "")?.split(",")?.filter { it.isNotBlank() } ?: emptyList()
-        set(value) = setCachedString("favorite_order", value.joinToString(","))
+        get() = decodeFavoriteOrder(prefs.getString("favorite_order", ""))
+        set(value) = prefs.edit().putString("favorite_order", encodeFavoriteOrder(value)).apply()
 
     /** Contact email sent in the NWS API User-Agent (NWS asks for contact info). Empty = not set. */
     var nwsContactEmail: String
-        get() = getCachedString(KEY_NWS_CONTACT_EMAIL, "") ?: ""
-        set(value) = setCachedString(KEY_NWS_CONTACT_EMAIL, value.trim())
+        get() = prefs.getString(KEY_NWS_CONTACT_EMAIL, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_NWS_CONTACT_EMAIL, value.trim()).apply()
 
     companion object {
         const val KEY_NWS_CONTACT_EMAIL = "nws_contact_email"
@@ -195,16 +103,16 @@ class SettingsManager(private val context: Context) {
 
     // App List & Scrubber Tint (State 1)
     var appListMonetEnabled: Boolean
-        get() = getCachedBoolean("app_list_monet_enabled", true)
-        set(value) = setCachedBoolean("app_list_monet_enabled", value)
+        get() = prefs.getBoolean("app_list_monet_enabled", true)
+        set(value) = prefs.edit().putBoolean("app_list_monet_enabled", value).apply()
 
     var appListCustomColor: Int
-        get() = getCachedInt("app_list_custom_color", 0xFF000000.toInt())
-        set(value) = setCachedInt("app_list_custom_color", value)
+        get() = prefs.getInt("app_list_custom_color", 0xFF000000.toInt())
+        set(value) = prefs.edit().putInt("app_list_custom_color", value).apply()
 
     var appListTintOpacity: Float
-        get() = getCachedFloat("app_list_tint_opacity", 0.12f)
-        set(value) = setCachedFloat("app_list_tint_opacity", value)
+        get() = prefs.getFloat("app_list_tint_opacity", 0.12f)
+        set(value) = prefs.edit().putFloat("app_list_tint_opacity", value).apply()
 
     fun resetAppListTint() {
         appListMonetEnabled = true
@@ -214,12 +122,12 @@ class SettingsManager(private val context: Context) {
 
     // App List Text & Headers Color
     var appTextColor: Int
-        get() = getCachedInt("app_text_color", getDefaultTextColor())
-        set(value) = setCachedInt("app_text_color", value)
+        get() = prefs.getInt("app_text_color", getDefaultTextColor())
+        set(value) = prefs.edit().putInt("app_text_color", value).apply()
 
     var appTextOpacity: Float
-        get() = getCachedFloat("app_text_opacity", 1.0f)
-        set(value) = setCachedFloat("app_text_opacity", value)
+        get() = prefs.getFloat("app_text_opacity", 1.0f)
+        set(value) = prefs.edit().putFloat("app_text_opacity", value).apply()
 
     fun resetAppTextColor() {
         appTextColor = getDefaultTextColor()
@@ -228,12 +136,12 @@ class SettingsManager(private val context: Context) {
 
     // Scrubber Letters Color
     var scrubberTextColor: Int
-        get() = getCachedInt("scrubber_text_color", getDefaultTextColor())
-        set(value) = setCachedInt("scrubber_text_color", value)
+        get() = prefs.getInt("scrubber_text_color", getDefaultTextColor())
+        set(value) = prefs.edit().putInt("scrubber_text_color", value).apply()
 
     var scrubberTextOpacity: Float
-        get() = getCachedFloat("scrubber_text_opacity", 1.0f)
-        set(value) = setCachedFloat("scrubber_text_opacity", value)
+        get() = prefs.getFloat("scrubber_text_opacity", 1.0f)
+        set(value) = prefs.edit().putFloat("scrubber_text_opacity", value).apply()
 
     fun resetScrubberTextColor() {
         scrubberTextColor = getDefaultTextColor()
@@ -242,12 +150,12 @@ class SettingsManager(private val context: Context) {
 
     // Search Bar Surface Color
     var searchBarColor: Int
-        get() = getCachedInt("search_bar_color", getDefaultSearchBarColor())
-        set(value) = setCachedInt("search_bar_color", value)
+        get() = prefs.getInt("search_bar_color", getDefaultSearchBarColor())
+        set(value) = prefs.edit().putInt("search_bar_color", value).apply()
 
     var searchBarOpacity: Float
-        get() = getCachedFloat("search_bar_opacity", getDefaultSearchBarOpacity())
-        set(value) = setCachedFloat("search_bar_opacity", value)
+        get() = prefs.getFloat("search_bar_opacity", getDefaultSearchBarOpacity())
+        set(value) = prefs.edit().putFloat("search_bar_opacity", value).apply()
 
     fun resetSearchBarColor() {
         searchBarColor = getDefaultSearchBarColor()
@@ -256,12 +164,12 @@ class SettingsManager(private val context: Context) {
 
     // Search Dim Overlay Color
     var searchDimColor: Int
-        get() = getCachedInt("search_dim_color", getDefaultSearchDimColor())
-        set(value) = setCachedInt("search_dim_color", value)
+        get() = prefs.getInt("search_dim_color", getDefaultSearchDimColor())
+        set(value) = prefs.edit().putInt("search_dim_color", value).apply()
 
     var searchDimOpacity: Float
-        get() = getCachedFloat("search_dim_opacity", getDefaultSearchDimOpacity())
-        set(value) = setCachedFloat("search_dim_opacity", value)
+        get() = prefs.getFloat("search_dim_opacity", getDefaultSearchDimOpacity())
+        set(value) = prefs.edit().putFloat("search_dim_opacity", value).apply()
 
     fun resetSearchDimColor() {
         searchDimColor = getDefaultSearchDimColor()
@@ -270,12 +178,12 @@ class SettingsManager(private val context: Context) {
 
     // Search FAB Color
     var searchFabColor: Int
-        get() = getCachedInt("search_fab_color", 0xFF2C2C2C.toInt())
-        set(value) = setCachedInt("search_fab_color", value)
+        get() = prefs.getInt("search_fab_color", 0xFF2C2C2C.toInt())
+        set(value) = prefs.edit().putInt("search_fab_color", value).apply()
 
     var searchFabOpacity: Float
-        get() = getCachedFloat("search_fab_opacity", 1.0f)
-        set(value) = setCachedFloat("search_fab_opacity", value)
+        get() = prefs.getFloat("search_fab_opacity", 1.0f)
+        set(value) = prefs.edit().putFloat("search_fab_opacity", value).apply()
 
     fun resetSearchFabColor() {
         searchFabColor = 0xFF2C2C2C.toInt()
@@ -284,12 +192,12 @@ class SettingsManager(private val context: Context) {
 
     // Header Widget Clock & Date Text Color
     var clockTextColor: Int
-        get() = getCachedInt("clock_text_color", getDefaultTextColor())
-        set(value) = setCachedInt("clock_text_color", value)
+        get() = prefs.getInt("clock_text_color", getDefaultTextColor())
+        set(value) = prefs.edit().putInt("clock_text_color", value).apply()
 
     var clockTextOpacity: Float
-        get() = getCachedFloat("clock_text_opacity", 1.0f)
-        set(value) = setCachedFloat("clock_text_opacity", value)
+        get() = prefs.getFloat("clock_text_opacity", 1.0f)
+        set(value) = prefs.edit().putFloat("clock_text_opacity", value).apply()
 
     fun resetClockTextColor() {
         clockTextColor = getDefaultTextColor()
@@ -298,12 +206,12 @@ class SettingsManager(private val context: Context) {
 
     // Header Widget Weather Text Color
     var weatherTextColor: Int
-        get() = getCachedInt("weather_text_color", getDefaultTextColor())
-        set(value) = setCachedInt("weather_text_color", value)
+        get() = prefs.getInt("weather_text_color", getDefaultTextColor())
+        set(value) = prefs.edit().putInt("weather_text_color", value).apply()
 
     var weatherTextOpacity: Float
-        get() = getCachedFloat("weather_text_opacity", 1.0f)
-        set(value) = setCachedFloat("weather_text_opacity", value)
+        get() = prefs.getFloat("weather_text_opacity", 1.0f)
+        set(value) = prefs.edit().putFloat("weather_text_opacity", value).apply()
 
     fun resetWeatherTextColor() {
         weatherTextColor = getDefaultTextColor()
@@ -312,12 +220,12 @@ class SettingsManager(private val context: Context) {
 
     // Edit Mode Banner Tint & Color
     var editModeBannerColor: Int
-        get() = getCachedInt("edit_mode_banner_color", 0xFF006874.toInt())
-        set(value) = setCachedInt("edit_mode_banner_color", value)
+        get() = prefs.getInt("edit_mode_banner_color", 0xFF006874.toInt())
+        set(value) = prefs.edit().putInt("edit_mode_banner_color", value).apply()
 
     var editModeBannerOpacity: Float
-        get() = getCachedFloat("edit_mode_banner_opacity", 0.90f)
-        set(value) = setCachedFloat("edit_mode_banner_opacity", value)
+        get() = prefs.getFloat("edit_mode_banner_opacity", 0.90f)
+        set(value) = prefs.edit().putFloat("edit_mode_banner_opacity", value).apply()
 
     fun resetEditModeBannerColor() {
         editModeBannerColor = 0xFF006874.toInt()
@@ -339,16 +247,16 @@ class SettingsManager(private val context: Context) {
 // --- Launcher Widget Settings ---
 
     var userWidgetId: Int
-        get() = getCachedInt("user_widget_id", android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID)
-        set(value) = setCachedInt("user_widget_id", value)
+        get() = prefs.getInt("user_widget_id", android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID)
+        set(value) = prefs.edit().putInt("user_widget_id", value).apply()
 
     var userWidgetAboveDefault: Boolean
-        get() = getCachedBoolean("user_widget_above_default", false)
-        set(value) = setCachedBoolean("user_widget_above_default", value)
+        get() = prefs.getBoolean("user_widget_above_default", false)
+        set(value) = prefs.edit().putBoolean("user_widget_above_default", value).apply()
 
     var userWidgetHeightDp: Int
-        get() = getCachedInt("user_widget_height_dp", 0) // 0 = wrap_content / auto
-        set(value) = setCachedInt("user_widget_height_dp", value)
+        get() = prefs.getInt("user_widget_height_dp", 0) // 0 = wrap_content / auto
+        set(value) = prefs.edit().putInt("user_widget_height_dp", value).apply()
 
     fun getUserWidgets(): List<UserWidgetConfig> {
         val json = prefs.getString("user_widgets_json", null)
@@ -426,77 +334,70 @@ class SettingsManager(private val context: Context) {
     }
 
     var widgetTopPaddingDp: Int
-        get() = getCachedInt("widget_top_padding_dp", 0) // Custom top padding offset in dp
-        set(value) = setCachedInt("widget_top_padding_dp", value)
+        get() = prefs.getInt("widget_top_padding_dp", 0) // Custom top padding offset in dp
+        set(value) = prefs.edit().putInt("widget_top_padding_dp", value).apply()
 
     var widgetBottomPaddingDp: Int
-        get() = getCachedInt("widget_bottom_padding_dp", 0) // Custom bottom padding offset in dp
-        set(value) = setCachedInt("widget_bottom_padding_dp", value)
+        get() = prefs.getInt("widget_bottom_padding_dp", 0) // Custom bottom padding offset in dp
+        set(value) = prefs.edit().putInt("widget_bottom_padding_dp", value).apply()
 
     var showWidget: Boolean
-        get() = getCachedBoolean("widget_show", true)
-        set(value) = setCachedBoolean("widget_show", value)
+        get() = prefs.getBoolean("widget_show", true)
+        set(value) = prefs.edit().putBoolean("widget_show", value).apply()
 
     var clock24Hour: Int // 0 = System Default, 1 = 12-Hour, 2 = 24-Hour
-        get() = getCachedInt("widget_clock_24h", 0)
-        set(value) = setCachedInt("widget_clock_24h", value)
+        get() = prefs.getInt("widget_clock_24h", 0)
+        set(value) = prefs.edit().putInt("widget_clock_24h", value).apply()
 
     var showAmPm: Boolean
-        get() = getCachedBoolean("widget_show_ampm", true)
-        set(value) = setCachedBoolean("widget_show_ampm", value)
+        get() = prefs.getBoolean("widget_show_ampm", true)
+        set(value) = prefs.edit().putBoolean("widget_show_ampm", value).apply()
 
     var showDate: Boolean
-        get() = getCachedBoolean("widget_show_date", true)
-        set(value) = setCachedBoolean("widget_show_date", value)
+        get() = prefs.getBoolean("widget_show_date", true)
+        set(value) = prefs.edit().putBoolean("widget_show_date", value).apply()
 
     var dateFormat: String
-        get() = getCachedString("widget_date_format", "EEE, MMM d") ?: "EEE, MMM d"
-        set(value) = setCachedString("widget_date_format", value)
+        get() = prefs.getString("widget_date_format", "EEE, MMM d") ?: "EEE, MMM d"
+        set(value) = prefs.edit().putString("widget_date_format", value).apply()
 
     var showWeather: Boolean
-        get() = getCachedBoolean("widget_show_weather", true)
-        set(value) = setCachedBoolean("widget_show_weather", value)
+        get() = prefs.getBoolean("widget_show_weather", true)
+        set(value) = prefs.edit().putBoolean("widget_show_weather", value).apply()
 
     var show5DayForecast: Boolean
-        get() = getCachedBoolean("widget_show_5day_forecast", true)
-        set(value) = setCachedBoolean("widget_show_5day_forecast", value)
+        get() = prefs.getBoolean("widget_show_5day_forecast", true)
+        set(value) = prefs.edit().putBoolean("widget_show_5day_forecast", value).apply()
 
     var weatherUseDeviceLocation: Boolean
-        get() = getCachedBoolean("weather_use_device_location", true)
-        set(value) = setCachedBoolean("weather_use_device_location", value)
+        get() = prefs.getBoolean("weather_use_device_location", true)
+        set(value) = prefs.edit().putBoolean("weather_use_device_location", value).apply()
 
     var weatherCustomLocationQuery: String
-        get() = getCachedString("weather_custom_query", "") ?: ""
-        set(value) = setCachedString("weather_custom_query", value)
+        get() = prefs.getString("weather_custom_query", "") ?: ""
+        set(value) = prefs.edit().putString("weather_custom_query", value).apply()
 
     var weatherCustomCity: String
-        get() = getCachedString("weather_custom_city", "") ?: ""
-        set(value) = setCachedString("weather_custom_city", value)
+        get() = prefs.getString("weather_custom_city", "") ?: ""
+        set(value) = prefs.edit().putString("weather_custom_city", value).apply()
 
     var weatherCustomState: String
-        get() = getCachedString("weather_custom_state", "") ?: ""
-        set(value) = setCachedString("weather_custom_state", value)
+        get() = prefs.getString("weather_custom_state", "") ?: ""
+        set(value) = prefs.edit().putString("weather_custom_state", value).apply()
 
     var weatherCustomLat: Double
-        get() = java.lang.Double.longBitsToDouble(getCachedLong("weather_custom_lat", java.lang.Double.doubleToLongBits(0.0)))
-        set(value) = setCachedLong("weather_custom_lat", java.lang.Double.doubleToLongBits(value))
+        get() = java.lang.Double.longBitsToDouble(prefs.getLong("weather_custom_lat", java.lang.Double.doubleToLongBits(0.0)))
+        set(value) = prefs.edit().putLong("weather_custom_lat", java.lang.Double.doubleToLongBits(value)).apply()
 
     var weatherCustomLon: Double
-        get() = java.lang.Double.longBitsToDouble(getCachedLong("weather_custom_lon", java.lang.Double.doubleToLongBits(0.0)))
-        set(value) = setCachedLong("weather_custom_lon", java.lang.Double.doubleToLongBits(value))
+        get() = java.lang.Double.longBitsToDouble(prefs.getLong("weather_custom_lon", java.lang.Double.doubleToLongBits(0.0)))
+        set(value) = prefs.edit().putLong("weather_custom_lon", java.lang.Double.doubleToLongBits(value)).apply()
 
-    @Volatile private var memoryCachedWeatherData: WeatherData? = null
-
-    var weatherCachedJson: String?
-        get() = getCachedString("weather_cached_json", null)
-        set(value) {
-            memoryCachedWeatherData = null
-            setCachedString("weather_cached_json", value)
-        }
+    @Volatile private var memoryCachedWeatherData: Pair<String, WeatherData>? = null
 
     fun getCachedWeatherData(): WeatherData? {
-        memoryCachedWeatherData?.let { return it }
-        val jsonStr = weatherCachedJson ?: return null
+        val jsonStr = prefs.getString("weather_cached_json", null) ?: return null
+        memoryCachedWeatherData?.let { (json, data) -> if (json == jsonStr) return data }
         return try {
             val obj = org.json.JSONObject(jsonStr)
             val cityName = obj.getString("cityName")
@@ -532,7 +433,7 @@ class SettingsManager(private val context: Context) {
                 feelsLike = if (obj.has("feelsLike")) obj.getInt("feelsLike") else null,
                 windMph = if (obj.has("windMph")) obj.getInt("windMph") else null
             )
-            memoryCachedWeatherData = parsed
+            memoryCachedWeatherData = jsonStr to parsed
             parsed
         } catch (e: Exception) {
             null
@@ -540,7 +441,6 @@ class SettingsManager(private val context: Context) {
     }
 
     fun saveCachedWeatherData(data: WeatherData) {
-        memoryCachedWeatherData = data
         try {
             val obj = org.json.JSONObject().apply {
                 put("cityName", data.cityName)
@@ -566,7 +466,9 @@ class SettingsManager(private val context: Context) {
                 }
                 put("dailyForecasts", arr)
             }
-            weatherCachedJson = obj.toString()
+            val json = obj.toString()
+            prefs.edit().putString("weather_cached_json", json).apply()
+            memoryCachedWeatherData = json to data
         } catch (e: Exception) {
             // ignore
         }
@@ -574,19 +476,11 @@ class SettingsManager(private val context: Context) {
 
     fun clearWeatherCache() {
         memoryCachedWeatherData = null
-        weatherCachedJson = null
+        prefs.edit().remove("weather_cached_json").apply()
     }
 
     fun resetWidgetSettings() {
         memoryCachedWeatherData = null
-        val keysToRemove = listOf(
-            "widget_show", "widget_clock_24h", "widget_show_ampm", 
-            "widget_show_date", "widget_date_format", "widget_show_weather", 
-            "weather_use_device_location", "weather_custom_query", 
-            "weather_custom_city", "weather_custom_state", 
-            "weather_custom_lat", "weather_custom_lon", "weather_cached_json"
-        )
-        keysToRemove.forEach { memCache.remove(it) }
         prefs.edit()
             .putBoolean("widget_show", true)
             .putInt("widget_clock_24h", 0)

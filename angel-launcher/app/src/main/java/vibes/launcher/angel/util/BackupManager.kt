@@ -2,7 +2,10 @@ package vibes.launcher.angel.util
 
 import android.content.Context
 import android.net.Uri
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -21,7 +24,7 @@ class BackupManager(private val context: Context) {
             jsonObject.put("timestamp", System.currentTimeMillis())
 
             // 1. Export SharedPreferences
-            val prefs = context.getSharedPreferences("angel_launcher_prefs", Context.MODE_PRIVATE)
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             val prefsJson = JSONObject()
             for ((key, value) in prefs.all) {
                 if (value != null) {
@@ -57,10 +60,10 @@ class BackupManager(private val context: Context) {
             jsonObject.put("app_entities", entitiesArray)
 
             // Write JSON bytes to OutputStream
-            context.contentResolver.openOutputStream(uri)?.use { os ->
+            context.contentResolver.openOutputStream(uri, "wt")?.use { os ->
                 os.write(jsonObject.toString(2).toByteArray(Charsets.UTF_8))
             } ?: throw IllegalStateException("Unable to open output file stream")
-        }
+        }.onFailure { if (it is CancellationException) throw it }
     }
 
     suspend fun importRestore(uri: Uri): Result<Unit> = withContext(Dispatchers.IO) {
@@ -85,27 +88,14 @@ class BackupManager(private val context: Context) {
                     val key = keys.next()
                     if (prefsJson.isNull(key)) continue
                     val value = prefsJson.get(key)
-                    // Prefer the type the preference currently has, since JSON can't tell Int/Long/Float apart
-                    val converted: Any? = when (value) {
-                        is Boolean -> value
-                        is String -> value
-                        is Number -> when (existing[key]) {
-                            is Float -> value.toFloat()
-                            is Long -> value.toLong()
-                            is Int -> value.toInt()
-                            else -> when (value) {
-                                is Int -> value
-                                is Long -> value
-                                else -> value.toFloat()
-                            }
-                        }
+                    val converted = when (value) {
                         is JSONArray -> {
                             val set = HashSet<String>()
                             for (i in 0 until value.length()) set.add(value.getString(i))
                             set
                         }
-                        else -> null
-                    }
+                        else -> value
+                    }.let { decodeBackupPreference(key, it, existing[key]) }
                     if (converted != null) parsedPrefs[key] = converted
                 }
             }
@@ -129,27 +119,31 @@ class BackupManager(private val context: Context) {
                 }
             }
 
-            // Phase 2: apply. The database goes in one transaction, then preferences are written synchronously.
-            if (jsonObject.has("app_entities")) {
-                repository().insertAll(parsedEntities)
-            }
-
-            if (jsonObject.has("preferences")) {
-                val editor = prefs.edit()
-                editor.clear()
-                for ((key, value) in parsedPrefs) {
-                    when (value) {
-                        is Boolean -> editor.putBoolean(key, value)
-                        is Int -> editor.putInt(key, value)
-                        is Long -> editor.putLong(key, value)
-                        is Float -> editor.putFloat(key, value)
-                        is String -> editor.putString(key, value)
-                        is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toSet())
+            ensureActive()
+            withContext(NonCancellable) {
+                fun applyPreferences() {
+                    if (!jsonObject.has("preferences")) return
+                    val editor = prefs.edit()
+                    editor.clear()
+                    for ((key, value) in parsedPrefs) {
+                        when (value) {
+                            is Boolean -> editor.putBoolean(key, value)
+                            is Int -> editor.putInt(key, value)
+                            is Long -> editor.putLong(key, value)
+                            is Float -> editor.putFloat(key, value)
+                            is String -> editor.putString(key, value)
+                            is Set<*> -> editor.putStringSet(key, value.filterIsInstance<String>().toSet())
+                        }
                     }
+                    if (!editor.commit()) throw IllegalStateException("Failed to write restored preferences")
                 }
-                if (!editor.commit()) throw IllegalStateException("Failed to write restored preferences")
+                if (jsonObject.has("app_entities")) {
+                    repository().replaceAll(parsedEntities, ::applyPreferences)
+                } else {
+                    applyPreferences()
+                }
             }
-        }
+        }.onFailure { if (it is CancellationException) throw it }
     }
 
     private companion object {

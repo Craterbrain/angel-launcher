@@ -4,6 +4,7 @@ import android.app.Activity
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatDelegate
@@ -23,7 +24,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import app.plait.design.PlaitAppBar
@@ -46,11 +46,6 @@ import vibes.launcher.angel.ui.IconPackParser
 class SettingsActivity : ComponentActivity() {
 
     private lateinit var settingsManager: SettingsManager
-
-    override fun onDestroy() {
-        settingsManager.destroy()
-        super.onDestroy()
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
@@ -135,7 +130,7 @@ private fun SettingsNavHost(
     onThemeChanged: (Int) -> Unit,
     onExit: () -> Unit,
 ) {
-    val requested = (LocalContext.current as? Activity)?.intent?.getStringExtra(SettingsActivity.EXTRA_SCREEN)
+    val requested = LocalActivity.current?.intent?.getStringExtra(SettingsActivity.EXTRA_SCREEN)
     var page by rememberSaveable { mutableStateOf(SettingsPage.of(requested)) }
     fun back() = if (page == SettingsPage.Main) onExit() else page = SettingsPage.Main
     BackHandler { back() }

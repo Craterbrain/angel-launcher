@@ -136,6 +136,10 @@ class AppListAdapter(
         }
     }
 
+    fun cancelPendingUpdate() {
+        updateGeneration++
+    }
+
     fun setItemsImmediate(newItems: List<AppListItem>) {
         updateItems(newItems, useDiff = false)
     }

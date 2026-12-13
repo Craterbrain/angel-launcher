@@ -7,7 +7,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -68,6 +67,7 @@ import app.plait.design.SettingsGroupScope
 import app.plait.design.SettingsRow
 import app.plait.design.SwitchRow
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import vibes.launcher.angel.SettingsPage
@@ -197,8 +197,8 @@ fun MainPage(settings: SettingsManager, repository: AppRepository, packs: IconPa
 
 private fun percent(scale: Float) = "${Math.round(scale * 100)} %"
 
-internal fun formatDate(pattern: String): String =
-    runCatching { SimpleDateFormat(pattern, Locale.getDefault()).format(Date()) }.getOrDefault(pattern)
+internal fun formatDate(pattern: String, date: Date = Date(), locale: Locale = Locale.getDefault()): String =
+    runCatching { SimpleDateFormat(pattern, locale).format(date) }.getOrDefault(pattern)
 
 // ---------------------------------------------------------------- clock
 
@@ -386,7 +386,11 @@ fun HiddenAppsPage(repository: AppRepository, extractor: IconExtractor) {
     var apps by remember { mutableStateOf<List<AppModel>?>(null) }
     var query by remember { mutableStateOf("") }
     var confirmAll by remember { mutableStateOf(false) }
-    fun load() = scope.launch { apps = repository.getHiddenApps() }
+    var loadJob by remember { mutableStateOf<Job?>(null) }
+    fun load() {
+        loadJob?.cancel()
+        loadJob = scope.launch { apps = repository.getHiddenApps() }
+    }
     LaunchedEffect(Unit) { load() }
 
     val all = apps ?: return
@@ -442,7 +446,9 @@ fun BackupPage(settings: SettingsManager, onThemeChanged: (Int) -> Unit) {
         run(it, "Backup saved", "Could not save the backup") { m, uri -> m.exportBackup(uri) }
     }
     val import = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) {
-        run(it, "Your setup is back", "Could not read that backup") { m, uri -> m.importRestore(uri) }
+        run(it, "Your setup is back", "Could not read that backup") { m, uri ->
+            m.importRestore(uri).onSuccess { onThemeChanged(settings.themeMode) }
+        }
     }
     Page {
         if (working) item { PlaitProgressBar(null) }

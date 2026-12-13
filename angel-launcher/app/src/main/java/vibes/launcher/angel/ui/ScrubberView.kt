@@ -75,11 +75,6 @@ class ScrubberView @JvmOverloads constructor(
         typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
         setShadowLayer(4f, 2f, 2f, Color.parseColor("#80000000"))
     }
-    
-    private val indicatorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.parseColor("#40FFFFFF") // Translucent white
-        style = Paint.Style.FILL
-    }
 
     fun setTextColor(color: Int, opacity: Float = 1.0f) {
         val alpha = (opacity.coerceIn(0f, 1f) * 255).toInt()
@@ -136,10 +131,11 @@ class ScrubberView @JvmOverloads constructor(
         }
         
         // Draw apex character if active
-        if (isActive && touchY != null && waveAmplitude > 0 && lastSelectedIndex in letters.indices) {
+        val apexY = touchY
+        if (isActive && apexY != null && waveAmplitude > 0 && lastSelectedIndex in letters.indices) {
             val letter = letters[lastSelectedIndex]
             val apexX = baseX - maxAmplitude - (50f * resources.displayMetrics.density) // Further left
-            drawLetter(canvas, letter, apexX, touchY!! - ((apexPaint.descent() + apexPaint.ascent()) / 2), apexPaint, Color.alpha(apexPaint.color))
+            drawLetter(canvas, letter, apexX, apexY - ((apexPaint.descent() + apexPaint.ascent()) / 2), apexPaint, Color.alpha(apexPaint.color))
         }
     }
 

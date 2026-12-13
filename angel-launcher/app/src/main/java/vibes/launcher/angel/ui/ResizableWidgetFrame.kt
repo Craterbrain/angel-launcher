@@ -7,7 +7,6 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.Gravity
-import android.view.LayoutInflater
 import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
@@ -56,7 +55,7 @@ class ResizableWidgetFrame @JvmOverloads constructor(
     }
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = 0x1A80D8FF.toInt()
+        color = 0x1A80D8FF
     }
     private val borderRect = RectF()
 
@@ -131,7 +130,7 @@ class ResizableWidgetFrame @JvmOverloads constructor(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setBackgroundResource(R.drawable.search_bar_bg)
-            backgroundTintList = android.content.res.ColorStateList.valueOf(0x66006874.toInt())
+            backgroundTintList = android.content.res.ColorStateList.valueOf(0x66006874)
             setPadding((16 * density).toInt(), (6 * density).toInt(), (16 * density).toInt(), (6 * density).toInt())
             
             val lp = LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT)

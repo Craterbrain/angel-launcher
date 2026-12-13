@@ -49,6 +49,17 @@ class IconCacheKeyTest {
     }
 
     @Test
+    fun underscoresInPackAndDrawableNamesDoNotCollide() {
+        val first = app().copy(customIconPack = "com.pack_theme", customIconDrawable = "clock")
+        val second = app().copy(customIconPack = "com.pack", customIconDrawable = "theme_clock")
+
+        assertNotEquals(
+            IconCacheManager.appIconKey(first, null, 0, 96),
+            IconCacheManager.appIconKey(second, null, 0, 96)
+        )
+    }
+
+    @Test
     fun anotherPaletteGetsNewKey() {
         // Dark mode or new wallpaper colours: icons drawn in the system palette must be drawn again
         assertNotEquals(

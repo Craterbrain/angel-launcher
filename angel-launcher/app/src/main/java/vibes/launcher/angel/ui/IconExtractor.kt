@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.PorterDuff
 import android.graphics.PorterDuffXfermode
+import android.graphics.RectF
 import android.graphics.drawable.AdaptiveIconDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
@@ -16,6 +17,13 @@ import kotlinx.coroutines.withContext
 class IconExtractor {
     companion object {
         val INSTANCE = IconExtractor()
+
+        internal fun backIndex(packageHash: Int, count: Int): Int = Math.abs(packageHash % count)
+
+        internal fun scaledSide(iconSize: Int, scale: Float): Int {
+            val factor = scale.takeIf { it.isFinite() && it > 0f } ?: 1f
+            return (iconSize * factor).toInt().coerceAtLeast(1)
+        }
     }
 
     suspend fun extractAndRasterizeIcon(
@@ -223,7 +231,7 @@ class IconExtractor {
             // 1. Draw IconBack (selected deterministically based on hash code)
             if (resources.iconBacks.isNotEmpty()) {
                 val backIndex = if (packageName != null) {
-                    Math.abs(packageName.hashCode()) % resources.iconBacks.size
+                    backIndex(packageName.hashCode(), resources.iconBacks.size)
                 } else {
                     0
                 }
@@ -237,15 +245,18 @@ class IconExtractor {
             }
 
             // 2. Draw scaled unthemed icon
-            val scale = resources.iconScale
-            val scaledWidth = (iconSize * scale).toInt()
-            val scaledHeight = (iconSize * scale).toInt()
-            val scaledBase = Bitmap.createScaledBitmap(baseBitmap, scaledWidth, scaledHeight, true)
-            
-            val left = (iconSize - scaledWidth) / 2f
-            val top = (iconSize - scaledHeight) / 2f
-            canvas.drawBitmap(scaledBase, left, top, paint)
-            if (scaledBase != baseBitmap) scaledBase.recycle()
+            val side = scaledSide(iconSize, resources.iconScale)
+            val offset = (iconSize - side) / 2f
+            if (side > iconSize) {
+                // Only the pixels inside finalBitmap are visible, even for a very large scale.
+                paint.isFilterBitmap = true
+                canvas.drawBitmap(baseBitmap, null, RectF(offset, offset, offset + side, offset + side), paint)
+                paint.isFilterBitmap = false
+            } else {
+                val scaledBase = Bitmap.createScaledBitmap(baseBitmap, side, side, true)
+                canvas.drawBitmap(scaledBase, offset, offset, paint)
+                if (scaledBase != baseBitmap) scaledBase.recycle()
+            }
 
             // 3. Apply IconMask
             resources.iconMask?.let { maskName ->
