@@ -858,6 +858,7 @@ class MainActivity : FragmentActivity() {
         // Text that follows the wallpaper's light and dark parts: brought up to date (it does nothing unless the
         // wallpaper, the screen or Angel's tint over the list changed)
         pinWallpaper()
+        vibes.launcher.angel.contrast.WallpaperContrast.strictness = settingsManager.textSplitStrictness
         vibes.launcher.angel.contrast.WallpaperContrast.enabled = settingsManager.autoTextContrast
         if (settingsManager.autoTextContrast) vibes.launcher.angel.contrast.WallpaperContrast.refresh(this, getAppListTintColor())
         

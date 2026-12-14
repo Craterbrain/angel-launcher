@@ -30,6 +30,7 @@ private val floatPreferences = setOf(
     "search_bar_opacity",
     "search_dim_opacity",
     "search_fab_opacity",
+    "text_split_strictness",
     "weather_text_opacity",
 )
 

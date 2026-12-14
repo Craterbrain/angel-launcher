@@ -32,6 +32,7 @@ class ContrastTextView @JvmOverloads constructor(context: Context, attrs: Attrib
 
     // The last decision, for the map and text position it was made for: moving without crossing anything costs nothing
     private var decidedMap: WallpaperContrast.Map? = null
+    private var decidedStep = 0f
     private val decidedBox = FloatArray(4)
     private var decision = -1
     private var drawnDecision = -1
@@ -72,8 +73,9 @@ class ContrastTextView @JvmOverloads constructor(context: Context, attrs: Attrib
             if (right <= left) { left = 0f; right = width.toFloat() }
         }
         val a = where[0] + left; val b = where[1] + top; val c = where[0] + right; val d = where[1] + bottom
-        if (map !== decidedMap || a != decidedBox[0] || b != decidedBox[1] || c != decidedBox[2] || d != decidedBox[3]) {
+        if (map !== decidedMap || ContrastField.splitStep != decidedStep || a != decidedBox[0] || b != decidedBox[1] || c != decidedBox[2] || d != decidedBox[3]) {
             decidedMap = map
+            decidedStep = ContrastField.splitStep
             decidedBox[0] = a; decidedBox[1] = b; decidedBox[2] = c; decidedBox[3] = d
             decision = map.decide(a, b, c, d)
         }

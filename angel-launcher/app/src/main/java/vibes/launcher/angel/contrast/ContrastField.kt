@@ -14,8 +14,9 @@ import kotlin.math.sqrt
  *   [TEXTURE] (strong change in every direction, or edges packed together: leaves, twigs, ripples).
  * - [lo] and [hi]: its darkest and brightest tenth (luminance), for the worst case text has to read against.
  *
- * Text is split, light on the dark side and dark on the light side, only where it crosses an [EDGE] with a real
- * step in brightness. Everywhere else a piece of text gets one colour: whichever of light and dark has the better
+ * Text is split, light on the dark side and dark on the light side, where it crosses the outline and the two sides
+ * differ by at least [splitStep] (in texture the outline follows the shade of the area around it, so it stays smooth
+ * there). Other text gets one colour: whichever of light and dark has the better
  * worst-case contrast (APCA) against what is under it, as Android's own clock does over the wallpaper; and where
  * neither is good, a stronger halo ([weak]). Point (x, y) of the grid stands for the screen point
  * ((x + 0.5) * cell, (y + 0.5) * cell).
@@ -55,21 +56,17 @@ class ContrastField(
         val y0 = (top / cell).toInt().coerceIn(0, rows - 1)
         val x1 = ((right - 1) / cell).toInt().coerceIn(x0, columns - 1)
         val y1 = ((bottom - 1) / cell).toInt().coerceIn(y0, rows - 1)
-        // Split? Only across an edge (one cell of margin: the outline runs between grid points), with a real step
+        // Split where the text crosses the outline (one cell of margin: the outline runs between grid points) and the
+        // two sides differ by at least [splitStep]
         val mx0 = maxOf(x0 - 1, 0); val my0 = maxOf(y0 - 1, 0); val mx1 = minOf(x1 + 1, columns - 1); val my1 = minOf(y1 + 1, rows - 1)
-        var mixed = false
-        var edge = false
         var darkSum = 0f; var darkN = 0; var lightSum = 0f; var lightN = 0
-        val first = dark[my0 * columns + mx0]
         for (y in my0..my1) for (x in mx0..mx1) {
             val i = y * columns + x
-            if (dark[i] != first) mixed = true
-            if (kind[i] == EDGE) edge = true
             val mid = (lo[i] + hi[i]) / 2
             if (dark[i]) { darkSum += mid; darkN++ } else { lightSum += mid; lightN++ }
         }
-        if (mixed && edge && outlines.isNotEmpty() && darkN > 0 && lightN > 0 &&
-            (lightSum / lightN + 0.05f) / (darkSum / darkN + 0.05f) >= MIN_STEP) return Shade.BOTH.ordinal
+        if (darkN > 0 && lightN > 0 && outlines.isNotEmpty() &&
+            (splitStep <= 1f || step(darkSum / darkN, lightSum / lightN) >= splitStep)) return Shade.BOTH.ordinal
         // One colour: the better worst case. Light text against the brightest tenth under it, dark against the darkest
         val n = (x1 - x0 + 1) * (y1 - y0 + 1)
         if (scratch.size < n) scratch = FloatArray(n)
@@ -182,6 +179,17 @@ class ContrastField(
         /** In [decide]'s result: neither colour reaches [GOOD_LC]. */
         const val WEAK = 4
 
+        /**
+         * How different the two sides of a boundary must be (contrast ratio of their middle tones) for text to split
+         * along it: 1 splits at every boundary, [MAX_SPLIT_STEP] only at the strongest; across a weaker one text takes
+         * one colour. The user's setting (Settings > Colors). Main thread.
+         */
+        @JvmField var splitStep: Float = 1f
+        const val MAX_SPLIT_STEP = 4f
+
+        /** The contrast ratio between two luminances (WCAG), at least 1. */
+        fun step(a: Float, b: Float): Float = (maxOf(a, b) + 0.05f) / (minOf(a, b) + 0.05f)
+
         /** The shade in [decide]'s result. */
         fun shadeOf(decision: Int): Shade = Shade.entries[decision and 3]
 
@@ -203,8 +211,6 @@ class ContrastField(
         /** How far, in darkness, the fade band reaches each way: about 5 px either side of the edge on a phone. */
         const val FADE_LEVEL = 0.12f
         private const val MIN_AREA_CELLS = 4f
-        /** The least contrast ratio between the two sides of an edge for text to split along it. */
-        private const val MIN_STEP = 2f
         /** APCA Lc 45: about 3:1, the least for large text over an image (WCAG, NN/g). */
         const val GOOD_LC = 45f
         /** The two text colours' luminance: white, and #222222. */

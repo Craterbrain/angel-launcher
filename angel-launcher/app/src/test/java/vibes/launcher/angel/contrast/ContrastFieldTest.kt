@@ -60,18 +60,43 @@ class ContrastFieldTest {
     }
 
     @Test fun textureGetsOneColour() {
-        // twigs: thin dark and light stripes in many directions
+        // twigs: thin dark and light specks everywhere, light on the whole (no outline of their own runs through them)
         val rnd = java.util.Random(5)
-        val noise = FloatArray(cols * sub * rows * sub) { if (rnd.nextFloat() < 0.5f) 0.02f else 0.7f }
+        val noise = FloatArray(cols * sub * rows * sub) { if (rnd.nextFloat() < 0.5f) 0.02f else 0.9f }
         val f = field { x, y -> noise[y * cols * sub + x] }
         assertFalse(f.shadeOf(20f, 100f, 300f, 140f) == Shade.BOTH)
         assertFalse(f.shadeOf(20f, 500f, 300f, 540f) == Shade.BOTH)
     }
 
-    @Test fun aSoftGradientGetsOneColour() {
+    @Test fun aGentleStepStillSplits() {
+        // a darker and a lighter part, not far apart (0.22 and 0.5): text across them splits rather than flipping
+        val f = field { _, y -> if (y * s < 500) 0.22f else 0.5f }
+        assertEquals(Shade.BOTH, f.shadeOf(100f, 480f, 400f, 520f))
+        assertEquals(Shade.DARK, f.shadeOf(100f, 300f, 400f, 340f))
+        assertEquals(Shade.LIGHT, f.shadeOf(100f, 700f, 400f, 740f))
+    }
+
+    @Test fun theSplitSettingLeavesWeakBoundariesWhole() {
+        val gentle = field { _, y -> if (y * s < 500) 0.22f else 0.5f }   // about 2:1
+        val hard = field { _, y -> if (y * s < 500) 0.02f else 0.8f }     // about 12:1
+        try {
+            ContrastField.splitStep = 3f
+            assertFalse(gentle.shadeOf(100f, 480f, 400f, 520f) == Shade.BOTH)
+            assertEquals(Shade.BOTH, hard.shadeOf(100f, 480f, 400f, 520f))
+            ContrastField.splitStep = 1.5f
+            assertEquals(Shade.BOTH, gentle.shadeOf(100f, 480f, 400f, 520f))
+        } finally {
+            ContrastField.splitStep = 1f
+        }
+    }
+
+    @Test fun aSoftGradientSplitsWhereItCrossesOver() {
         // a sky: 0.25 at the top to 0.50 at the bottom, across the threshold
         val f = field { _, y -> 0.25f + 0.25f * y / (rows * sub) }
-        for (top in listOf(100f, 400f, 560f, 700f, 1000f)) assertFalse("at $top", f.shadeOf(20f, top, 300f, top + 40f) == Shade.BOTH)
+        val cross = (ContrastField.THRESHOLD - 0.25f) / 0.25f * rows * cell
+        assertEquals(Shade.BOTH, f.shadeOf(20f, cross - 20f, 300f, cross + 20f))
+        // away from it, one colour
+        for (top in listOf(100f, cross + 100f)) assertFalse("at $top", f.shadeOf(20f, top, 300f, top + 40f) == Shade.BOTH)
     }
 
     @Test fun mixedBackgroundsChooseByTheWorstPart() {

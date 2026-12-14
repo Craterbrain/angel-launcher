@@ -98,6 +98,17 @@ object WallpaperContrast {
     @Volatile var enabled = false
         set(value) { if (field != value) { field = value; redrawAll() } }
 
+    /**
+     * How strong a boundary must be for text to split along it, 0..1 (the setting): 0 splits at every boundary, 1 needs
+     * a contrast ratio of [ContrastField.MAX_SPLIT_STEP] between its sides ([ContrastField.splitStep]). Main thread.
+     */
+    var strictness: Float
+        get() = (ContrastField.splitStep - 1f) / (ContrastField.MAX_SPLIT_STEP - 1f)
+        set(value) {
+            val step = 1f + value.coerceIn(0f, 1f) * (ContrastField.MAX_SPLIT_STEP - 1f)
+            if (ContrastField.splitStep != step) { ContrastField.splitStep = step; redrawAll() }
+        }
+
     /** Whether Angel's app-list tint is over the wallpaper now (it changes what text is seen against). */
     var tinted = false
         set(value) { if (field != value) { field = value; redrawAll() } }

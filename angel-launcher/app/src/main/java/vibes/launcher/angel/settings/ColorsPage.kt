@@ -104,6 +104,7 @@ fun ColorsPage(settings: SettingsManager) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var follow by remember { mutableStateOf(settings.autoTextContrast) }
     var canRead by remember { mutableStateOf(WallpaperContrast.canRead(context)) }
+    var strictness by remember { mutableStateOf(settings.textSplitStrictness) }
     fun recheck() {
         canRead = WallpaperContrast.canRead(context)
         if (canRead) WallpaperContrast.refresh(context) // allowed now: the wallpaper itself is read
@@ -115,6 +116,13 @@ fun ColorsPage(settings: SettingsManager) {
             row {
                 SwitchRow("Text follows the wallpaper", follow, { follow = it; settings.autoTextContrast = it; revision++ },
                     subtitle = "Light on its dark parts, dark on its light parts, split where they meet")
+            }
+            if (follow && canRead) row {
+                SliderRow("Split text at boundaries", strictness, 0f..1f, splitLabel(strictness)) {
+                    strictness = it
+                    settings.textSplitStrictness = it
+                    WallpaperContrast.strictness = it
+                }
             }
             if (follow && !canRead) row {
                 SettingsRow("Follow its light and dark parts exactly", subtitle = "Android lets a launcher read the wallpaper only with all-files access. Angel reads nothing else with it. Without it, all text gets one colour from the wallpaper's overall shade.",
@@ -144,6 +152,12 @@ fun ColorsPage(settings: SettingsManager) {
     editing?.let { spec -> ColorSheet(settings, spec, follow, onEdit = { it(); revision++ }, onDismiss = { editing = null }) }
     if (confirmReset) PlaitDialog("Reset all colors?", "Reset", { settings.resetAllColors(); revision++; confirmReset = false },
         { confirmReset = false }, destructive = true) { Text("All nine go back to how they started.") }
+}
+
+/** The split slider's value: every boundary, or how much the two sides must differ (contrast ratio). */
+private fun splitLabel(strictness: Float): String {
+    val step = 1f + strictness * (vibes.launcher.angel.contrast.ContrastField.MAX_SPLIT_STEP - 1f)
+    return if (step < 1.05f) "Every boundary" else String.format(Locale.US, "Steps of %.1f:1 and up", step)
 }
 
 @Composable

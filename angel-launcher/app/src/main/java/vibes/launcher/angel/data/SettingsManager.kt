@@ -64,6 +64,14 @@ class SettingsManager(private val context: Context) {
         get() = prefs.getBoolean("auto_text_contrast", true)
         set(value) = prefs.edit().putBoolean("auto_text_contrast", value).apply()
 
+    /**
+     * How strong a boundary in the wallpaper must be for text to split along it, 0..1: 0 splits at every boundary, 1
+     * only at the strongest (see WallpaperContrast.strictness).
+     */
+    var textSplitStrictness: Float
+        get() = prefs.getFloat("text_split_strictness", 0f).coerceIn(0f, 1f)
+        set(value) = prefs.edit().putFloat("text_split_strictness", value.coerceIn(0f, 1f)).apply()
+
     var navBarThemeMode: Int // 0 = Transparent, 1 = Monet Secondary
         get() = prefs.getInt("nav_bar_theme_mode", 0)
         set(value) = prefs.edit().putInt("nav_bar_theme_mode", value).apply()
